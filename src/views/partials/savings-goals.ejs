@@ -1,0 +1,113 @@
+<style>
+  #goal-dialog { margin: auto; }
+  #goal-dialog::backdrop { background: rgba(25, 31, 40, 0.45); }
+</style>
+
+<section class="rounded-[20px] border border-[#E5E8EB] bg-white p-6" aria-label="목표 저금통">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <p class="text-[13px] font-medium text-[#6B7684]">목표 저금통</p>
+      <h2 class="mt-1 text-[17px] font-bold">모아 두는 돈</h2>
+      <p class="mt-1 text-[13px] text-[#8B95A1]"><%= savingsGoals.monthLabel %> 기준으로 봅니다</p>
+    </div>
+    <button type="button" class="shrink-0 rounded-full bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white" data-open-goal>
+      <% if (savingsGoals.empty) { %>만들기<% } else { %>추가<% } %>
+    </button>
+  </div>
+
+  <% if (savingsGoals.empty) { %>
+    <p class="mt-5 text-[14px] leading-6 text-[#8B95A1]">현금 유지, 경조사처럼 용도별 목표를 만들면 여기서 진행률이 보입니다.</p>
+  <% } else { %>
+    <ul class="mt-5 divide-y divide-[#F2F4F6]">
+      <% savingsGoals.goals.forEach((goal) => { %>
+        <li class="py-4 first:pt-0 last:pb-0">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="font-semibold"><%= goal.name %></p>
+              <p class="mt-1 text-[12px] text-[#8B95A1]"><%= goal.typeLabel %> · <%= goal.linkLabel %></p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                class="rounded-full px-3 py-1 text-[12px] font-semibold text-[#3182F6]"
+                data-edit-goal
+                data-id="<%= goal.id %>"
+                data-name="<%= goal.name %>"
+                data-goal-type="<%= goal.goalType %>"
+                data-target="<%= goal.target %>"
+                data-category-id="<%= goal.categoryId %>"
+                data-account-id="<%= goal.accountId %>"
+              >수정</button>
+              <form method="post" action="/savings-goals/<%= goal.id %>/delete">
+                <button type="submit" class="rounded-full px-3 py-1 text-[12px] font-semibold text-[#8B95A1]">삭제</button>
+              </form>
+            </div>
+          </div>
+          <p class="mt-3 text-[22px] font-bold leading-tight tabular-nums">
+            <%= goal.currentText %><span class="text-[14px] font-medium text-[#8B95A1]"> / <%= goal.targetText %></span>
+          </p>
+          <p class="mt-2 text-[13px] font-semibold <%= goal.tone === 'over' ? 'text-[#F04452]' : goal.tone === 'warn' ? 'text-[#4E5968]' : 'text-[#087F5B]' %>">
+            <%= goal.statusLine %>
+          </p>
+          <div class="mt-3 h-2.5 overflow-hidden rounded-full bg-[#F2F4F6]" aria-hidden="true">
+            <div
+              class="h-full rounded-full <%= goal.tone === 'over' ? 'bg-[#F04452]' : goal.tone === 'warn' ? 'bg-[#3182F6]' : 'bg-[#12B886]' %>"
+              style="width: <%= goal.bar %>%"
+            ></div>
+          </div>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</section>
+
+<dialog id="goal-dialog" class="w-[min(calc(100%-2rem),440px)] rounded-[20px] border-0 p-0 shadow-xl">
+  <form method="dialog" class="flex items-center justify-between border-b border-[#F2F4F6] px-5 py-4">
+    <h2 class="text-[17px] font-bold" data-goal-dialog-title>목표 만들기</h2>
+    <button type="submit" class="text-[13px] font-medium text-[#8B95A1]" aria-label="닫기">닫기</button>
+  </form>
+  <form method="post" action="/savings-goals" class="px-5 py-5" data-goal-form autocomplete="off">
+    <label class="block text-[13px] font-medium text-[#4E5968]">이름
+      <input name="name" maxlength="40" placeholder="예: 경조사, 현금 여유" class="mt-1 w-full rounded-xl border border-[#E5E8EB] px-3 py-3 text-[15px] font-normal outline-none focus:border-[#3182F6]" data-goal-name required>
+    </label>
+    <fieldset class="mt-4">
+      <legend class="text-[13px] font-medium text-[#4E5968]">유형</legend>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <label class="rounded-xl border border-[#E5E8EB] px-3 py-3 text-[14px] has-[:checked]:border-[#3182F6] has-[:checked]:bg-[#F2F8FF]">
+          <input type="radio" name="goalType" value="monthly" class="sr-only" data-goal-type-input checked>
+          <span class="font-semibold">매달 모으기</span>
+          <span class="mt-1 block text-[12px] text-[#8B95A1]">카테고리 지출로 채움</span>
+        </label>
+        <label class="rounded-xl border border-[#E5E8EB] px-3 py-3 text-[14px] has-[:checked]:border-[#3182F6] has-[:checked]:bg-[#F2F8FF]">
+          <input type="radio" name="goalType" value="balance" class="sr-only" data-goal-type-input>
+          <span class="font-semibold">잔액 유지</span>
+          <span class="mt-1 block text-[12px] text-[#8B95A1]">계좌 잔액과 비교</span>
+        </label>
+      </div>
+    </fieldset>
+    <label class="mt-4 block text-[13px] font-medium text-[#4E5968]">목표 금액
+      <input name="targetAmount" inputmode="numeric" placeholder="100000" class="mt-1 w-full rounded-xl border border-[#E5E8EB] px-3 py-3 text-[15px] font-normal tabular-nums outline-none focus:border-[#3182F6]" data-goal-target required>
+    </label>
+    <label class="mt-4 block text-[13px] font-medium text-[#4E5968]" data-goal-category-wrap>연결 카테고리
+      <select name="categoryId" class="mt-1 w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-3 text-[15px] font-normal" data-goal-category>
+        <% savingsGoals.options.categories.forEach((item) => { %>
+          <option value="<%= item.id %>" <%= item.id === 'ceremony' ? 'selected' : '' %>><%= item.name %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label class="mt-4 hidden text-[13px] font-medium text-[#4E5968]" data-goal-account-wrap>연결 계좌
+      <select name="accountId" class="mt-1 w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-3 text-[15px] font-normal" data-goal-account>
+        <option value="">현금성 전체</option>
+        <% savingsGoals.options.accounts.forEach((item) => { %>
+          <option value="<%= item.id %>"><%= item.label %></option>
+        <% }) %>
+      </select>
+    </label>
+    <p class="mt-3 text-[12px] leading-5 text-[#8B95A1]" data-goal-hint>매달 모으기는 연결한 카테고리 지출 합이 이번 달 목표에 반영됩니다.</p>
+    <div class="mt-5 flex justify-end">
+      <button type="submit" class="rounded-full bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white" data-goal-submit>만들기</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/js/savings-goals.js"></script>

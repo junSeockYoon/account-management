@@ -247,6 +247,33 @@ const tables = {
       };
     },
   },
+  savings_goals: {
+    fromRow(row) {
+      return {
+        id: row.id,
+        name: row.name,
+        goalType: row.goal_type,
+        targetAmount: num(row.target_amount),
+        categoryId: row.category_id || '',
+        accountId: row.account_id || '',
+        sortOrder: num(row.sort_order) || 0,
+        archived: row.archived === true,
+      };
+    },
+    toRow(item, userId) {
+      const row = {
+        name: item.name,
+        goal_type: item.goalType,
+        target_amount: item.targetAmount,
+        category_id: item.categoryId || null,
+        account_id: item.accountId || null,
+        sort_order: item.sortOrder || 0,
+        archived: item.archived === true,
+      };
+      if (userId) row.user_id = userId;
+      return row;
+    },
+  },
   net_worth_months: {
     fromRow(row) {
       return {
@@ -359,7 +386,7 @@ async function fetchState(token) {
   const profiles = await loadProfiles(token);
   const profile = profiles && profiles[0];
   const userId = (profile && profile.id) || userIdFromToken(token);
-  const [categories, accounts, deposits, savings, stocks, cards, transactions, recurring, netWorthMonths, weeklyChallenges] = await Promise.all([
+  const [categories, accounts, deposits, savings, stocks, cards, transactions, recurring, netWorthMonths, weeklyChallenges, savingsGoals] = await Promise.all([
     rest('categories?select=id,name,group,color,sort_order&order=sort_order.asc', token),
     userId ? rows('accounts', token, userId) : [],
     userId ? rows('deposits', token, userId) : [],
@@ -370,6 +397,7 @@ async function fetchState(token) {
     optionalRows('recurring_expenses', token, userId),
     optionalRows('net_worth_months', token, userId),
     optionalRows('weekly_challenges', token, userId),
+    optionalRows('savings_goals', token, userId),
   ]);
 
   return {
@@ -402,6 +430,7 @@ async function fetchState(token) {
     recurring,
     netWorthMonths,
     weeklyChallenges,
+    savingsGoals,
     recurringNotice: '',
   };
 }

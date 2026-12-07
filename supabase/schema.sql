@@ -367,6 +367,38 @@ for all to authenticated
 using (user_id = auth.uid())
 with check (user_id = auth.uid());
 
+create table public.savings_goals (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 40),
+  goal_type text not null check (goal_type in ('balance', 'monthly')),
+  target_amount bigint not null check (target_amount between 1 and 100000000),
+  category_id text references public.categories (id),
+  account_id uuid,
+  sort_order integer not null default 0,
+  archived boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint savings_goals_balance_shape check (
+    goal_type <> 'balance'
+    or (category_id is null)
+  ),
+  constraint savings_goals_monthly_shape check (
+    goal_type <> 'monthly'
+    or (category_id is not null and account_id is null)
+  )
+);
+
+create index savings_goals_user_active_idx
+  on public.savings_goals (user_id, archived, sort_order);
+
+alter table public.savings_goals enable row level security;
+
+create policy "본인 목표 저금통" on public.savings_goals
+for all to authenticated
+using (user_id = auth.uid())
+with check (user_id = auth.uid());
+
 insert into public.categories (id, name, "group", color, sort_order) values
   ('food', '식비', 'expense', '#4F46E5', 1),
   ('cafe', '카페/간식', 'expense', '#8B5CF6', 2),
