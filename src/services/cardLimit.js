@@ -44,28 +44,52 @@ function period(asOf, cycleDay) {
   };
 }
 
+function billPeriod(date, cycleDay) {
+  if (!(cycleDay >= 1 && cycleDay <= 31)) {
+    const [year, month] = date.split('-').map(Number);
+    return {
+      start: monthStart(date),
+      end: isoDate(year, month, daysInMonth(year, month)),
+    };
+  }
+  return period(date, cycleDay);
+}
+
 function rangeLabel(start, end) {
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   if (sameYear) return `${formatMonthDay(start)}–${formatMonthDay(end)}`;
   return `${start.slice(0, 4)}년 ${formatMonthDay(start)}–${end.slice(0, 4)}년 ${formatMonthDay(end)}`;
 }
 
-function spentOnCards(transactions, start, end, { openOnly = false } = {}) {
+function billLabel(date, cycleDay, asOf) {
+  const { end } = billPeriod(date, cycleDay);
+  const year = end.slice(0, 4);
+  const month = Number(end.slice(5, 7));
+  if (asOf && year !== asOf.slice(0, 4)) return `${year}년 ${month}월 청구`;
+  return `${month}월 청구`;
+}
+
+function spentOnCards(transactions, start, end, { openOnly = false, cardId = '' } = {}) {
   return transactions.reduce((total, tx) => {
     if (tx.type !== 'expense' || tx.paymentMethod !== 'card') return total;
+    if (cardId && tx.cardId !== cardId) return total;
     if (tx.date < start || tx.date > end) return total;
     if (openOnly && tx.includedInUnpaid !== false) return total;
     return total + tx.amount;
   }, 0);
 }
 
+function unpaidTotal(cards) {
+  return (cards || []).reduce((sum, card) => (
+    card.type === 'credit' ? sum + (Number(card.unpaidAmount) || 0) : sum
+  ), 0);
+}
+
 function present(transactions, asOf, limit, cycleDay, cards) {
   const { start, end } = period(asOf, cycleDay);
   const usage = spentOnCards(transactions, start, asOf);
   const later = spentOnCards(transactions, start, asOf, { openOnly: true });
-  const unpaid = (cards || []).reduce((sum, card) => (
-    card.type === 'credit' ? sum + (Number(card.unpaidAmount) || 0) : sum
-  ), 0);
+  const unpaid = unpaidTotal(cards);
   const spent = unpaid + later;
   const base = {
     spent,
@@ -73,6 +97,9 @@ function present(transactions, asOf, limit, cycleDay, cards) {
     usageText: formatKRW(usage),
     laterText: formatKRW(later),
     unpaidText: formatKRW(unpaid),
+    dueText: formatKRW(unpaid),
+    nextText: formatKRW(later),
+    billLabel: billLabel(asOf, cycleDay, asOf),
     rangeLabel: rangeLabel(start, end),
     input: limit > 0 ? String(limit) : '',
     cycleInput: cycleDay >= 1 && cycleDay <= 31 ? String(cycleDay) : '',
@@ -92,6 +119,45 @@ function present(transactions, asOf, limit, cycleDay, cards) {
     percentText: formatShare(percent),
     bar: Math.min(Math.max(percent, 0), 100),
   };
+}
+
+function entryGuide(transactions, asOf, cycleDay, cards) {
+  const view = present(transactions, asOf, 0, cycleDay, cards);
+  return {
+    asOf,
+    cycleDay: cycleDay >= 1 && cycleDay <= 31 ? cycleDay : null,
+    due: unpaidTotal(cards),
+    dueText: view.dueText,
+    next: view.spent - unpaidTotal(cards),
+    nextText: view.nextText,
+    billLabel: view.billLabel,
+    rangeLabel: view.rangeLabel,
+    creditIds: (cards || []).filter((card) => card.type === 'credit').map((card) => card.id),
+  };
+}
+
+function billFor(tx, asOf, cycleDay, cards) {
+  if (!tx || tx.type !== 'expense' || tx.paymentMethod !== 'card') return null;
+  const card = (cards || []).find((item) => item.id === tx.cardId);
+  if (!card || card.type !== 'credit') return null;
+  const { start, end } = billPeriod(tx.date, cycleDay);
+  return {
+    label: billLabel(tx.date, cycleDay, asOf),
+    rangeLabel: rangeLabel(start, end),
+    closed: end < asOf,
+  };
+}
+
+function billSavedText(tx) {
+  const state = getState();
+  const asOf = state.asOf;
+  const cycleDay = state.profile && state.profile.cardCycleDay;
+  const cards = state.cards || [];
+  const bill = billFor(tx, asOf, cycleDay, cards);
+  if (!bill) return '';
+  if (bill.closed) return `이 금액은 ${bill.label} 구간에 들어갑니다.`;
+  const next = spentOnCards(state.transactions || [], billPeriod(tx.date, cycleDay).start, asOf, { openOnly: true });
+  return `이 금액은 ${bill.label}입니다. 다음 청구에 지금까지 ${formatKRW(next)}.`;
 }
 
 function flash(query) {
@@ -122,4 +188,14 @@ async function save(body) {
   }
 }
 
-module.exports = { present, flash, save };
+module.exports = {
+  present,
+  flash,
+  save,
+  period,
+  billPeriod,
+  billLabel,
+  billFor,
+  billSavedText,
+  entryGuide,
+};

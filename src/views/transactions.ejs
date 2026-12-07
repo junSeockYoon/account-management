@@ -79,7 +79,7 @@
   <button type="submit" class="rounded-full bg-white px-4 py-3 text-[14px] font-semibold text-[#4E5968]">조회</button>
 </form>
 
-<p class="mt-6 text-[13px] leading-5 text-[#8B95A1]">신용카드 지출을 체크하면 적어 둔 미결제 금액에 이미 들어 있는 지출입니다. 체크를 끄면 그 금액이 미결제에 더해집니다.</p>
+<p class="mt-6 text-[13px] leading-5 text-[#8B95A1]">신용카드 지출의 청구 라벨은 카드 기준일로 나눈 구간입니다. 체크하면 이번에 낼 금액에 이미 들어 있는 지출이고, 끄면 다음 청구에 쌓입니다.</p>
 <p class="mb-3 mt-2 text-[13px] text-[#8B95A1]">
   <%= page.dayLabel || '이 조건' %> · <%= page.totals.count %>건
   <% if (page.clearDayHref) { %><a href="<%= page.clearDayHref %>" class="ml-2 font-semibold text-[#3182F6]">달 전체</a><% } %>
@@ -103,6 +103,9 @@
             <% if (item.classLabel === '고정비') { %>
               <span class="rounded-full bg-[#F2F4F6] px-2 py-1 text-[11px] font-semibold text-[#4E5968]">고정비</span>
             <% } %>
+            <% if (item.billLabel) { %>
+              <span class="rounded-full bg-[#E8F3FF] px-2 py-1 text-[11px] font-semibold text-[#3182F6]"><%= item.billLabel %></span>
+            <% } %>
           </div>
           <p class="mt-2 truncate font-semibold"><%= item.memo || item.where %></p>
           <p class="mt-1 truncate text-[13px] text-[#8B95A1]"><%= item.dateText %><% if (item.memo) { %> · <%= item.where %><% } %></p>
@@ -112,7 +115,7 @@
               <input type="hidden" name="included" value="0">
               <label class="inline-flex items-center gap-2 text-[12px] font-medium text-[#4E5968]">
                 <input type="checkbox" name="included" value="1" <%= item.statement.included ? 'checked' : '' %> onchange="this.form.submit()" class="h-4 w-4 accent-[#3182F6]">
-                미결제 금액에 포함
+                이번에 낼 금액에 포함
               </label>
             </form>
           <% } %>

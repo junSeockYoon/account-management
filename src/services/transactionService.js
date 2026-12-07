@@ -6,6 +6,7 @@ const categoryRepository = require('../repositories/categoryRepository');
 const metaRepository = require('../repositories/metaRepository');
 const recurringRepository = require('../repositories/recurringRepository');
 const weeklyChallenge = require('../services/weeklyChallenge');
+const cardLimit = require('../services/cardLimit');
 const form = require('../utils/form');
 const { formatKRW, formatSignedKRW, formatMonthDay } = require('../utils/format');
 
@@ -148,7 +149,11 @@ function ok(notice, month, detail) {
 }
 
 function cleanDetail(value) {
-  return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+function saveDetail(...parts) {
+  return cleanDetail(parts.filter(Boolean).join(' '));
 }
 
 function categoryOf(id, group) {
@@ -297,6 +302,7 @@ function formChoices(index) {
     cards: cardRepository.findAll().map((item) => ({
       id: item.id,
       label: `${item.issuer} ${item.name}`,
+      credit: item.type === 'credit',
     })),
     targets: [
       ...accountRepository.findAll().map((item) => ({
@@ -318,12 +324,19 @@ function getEntry(query) {
   const asOf = metaRepository.getAsOf();
   const index = indexes();
   const tx = query.id ? transactionRepository.findById(query.id) : null;
+  const profile = metaRepository.getProfile();
   return {
     asOf,
     editingId: tx ? tx.id : '',
     form: tx ? decorate(tx, index).form : blankForm(asOf),
     notice: NOTICES[query.notice] || '',
     error: tx || !query.id ? (ERRORS[query.error] || '') : ERRORS.notfound,
+    billGuide: cardLimit.entryGuide(
+      transactionRepository.findAll(),
+      asOf,
+      profile.cardCycleDay,
+      cardRepository.findAll(),
+    ),
     ...formChoices(index),
   };
 }
@@ -445,6 +458,12 @@ function decorate(tx, index) {
   const where = methodText(tx, index);
   const classLabel = CLASS_LABELS[tx.expenseClass] || '';
   const signed = tx.type === 'expense' ? -tx.amount : tx.amount;
+  const asOf = metaRepository.getAsOf();
+  const cycleDay = metaRepository.getProfile().cardCycleDay;
+  const creditCard = tx.paymentMethod === 'card' && index.cards.get(tx.cardId) && index.cards.get(tx.cardId).type === 'credit';
+  const bill = tx.type === 'expense' && creditCard
+    ? cardLimit.billFor(tx, asOf, cycleDay, [...index.cards.values()])
+    : null;
   return {
     id: tx.id,
     date: tx.date,
@@ -455,12 +474,13 @@ function decorate(tx, index) {
     classLabel,
     categoryName: category ? category.name : '기타',
     categoryColor: category && /^#[0-9A-Fa-f]{6}$/.test(category.color) ? category.color : '#94A3B8',
+    billLabel: bill ? bill.label : '',
     where,
     memo: tx.memo,
     amountText: tx.type === 'transfer' ? formatKRW(tx.amount) : formatSignedKRW(signed),
     tone: tx.type === 'income' ? 'up' : tx.type === 'expense' ? 'down' : 'flat',
     confirmLabel: tx.memo || (category ? category.name : '이 거래'),
-    statement: tx.type === 'expense' && index.cards.get(tx.cardId) && index.cards.get(tx.cardId).type === 'credit' && tx.paymentMethod === 'card'
+    statement: tx.type === 'expense' && creditCard
       ? { included: tx.includedInUnpaid !== false }
       : null,
     search: [tx.memo, category ? category.name : '', where, TYPE_LABELS[tx.type], classLabel]
@@ -532,7 +552,11 @@ async function create(body) {
     if (failed) return { ...failed, month: parsed.date.slice(0, 7) };
     throw err;
   }
-  return ok('created', parsed.date.slice(0, 7), weeklyChallenge.savedText(parsed));
+  return ok(
+    'created',
+    parsed.date.slice(0, 7),
+    saveDetail(weeklyChallenge.savedText(parsed), cardLimit.billSavedText(parsed)),
+  );
 }
 
 async function update(id, body) {
@@ -558,7 +582,11 @@ async function update(id, body) {
     if (failed) return { ...failed, month: tx.date.slice(0, 7) };
     throw err;
   }
-  return ok('updated', tx.date.slice(0, 7), weeklyChallenge.savedText(tx));
+  return ok(
+    'updated',
+    tx.date.slice(0, 7),
+    saveDetail(weeklyChallenge.savedText(tx), cardLimit.billSavedText(tx)),
+  );
 }
 
 async function remove(id, body) {

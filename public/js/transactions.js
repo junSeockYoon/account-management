@@ -12,6 +12,82 @@
   if (!root) return;
   const form = root.querySelector('[data-editor]');
   if (!form) return;
+  const hint = root.querySelector('[data-bill-hint]');
+  const guideNode = document.getElementById('bill-guide');
+  let guide = null;
+  if (guideNode) {
+    try {
+      guide = JSON.parse(guideNode.textContent || 'null');
+    } catch {
+      guide = null;
+    }
+  }
+
+  function daysInMonth(year, month) {
+    return new Date(year, month, 0).getDate();
+  }
+
+  function isoDate(year, month, day) {
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  function shiftMonth(year, month, delta) {
+    const date = new Date(year, month - 1 + delta, 1);
+    return { year: date.getFullYear(), month: date.getMonth() + 1 };
+  }
+
+  function billPeriod(date, cycleDay) {
+    const [year, month, day] = date.split('-').map(Number);
+    if (!(cycleDay >= 1 && cycleDay <= 31)) {
+      return {
+        start: `${date.slice(0, 7)}-01`,
+        end: isoDate(year, month, daysInMonth(year, month)),
+      };
+    }
+    let startYear = year;
+    let startMonth = month;
+    if (day < Math.min(cycleDay, daysInMonth(year, month))) {
+      const previous = shiftMonth(year, month, -1);
+      startYear = previous.year;
+      startMonth = previous.month;
+    }
+    const next = shiftMonth(startYear, startMonth, 1);
+    return {
+      start: isoDate(startYear, startMonth, Math.min(cycleDay, daysInMonth(startYear, startMonth))),
+      end: isoDate(next.year, next.month, Math.min(cycleDay, daysInMonth(next.year, next.month))),
+    };
+  }
+
+  function billLabel(date, cycleDay, asOf) {
+    const { end } = billPeriod(date, cycleDay);
+    const year = end.slice(0, 4);
+    const month = Number(end.slice(5, 7));
+    if (asOf && year !== asOf.slice(0, 4)) return `${year}년 ${month}월 청구`;
+    return `${month}월 청구`;
+  }
+
+  function syncBillHint() {
+    if (!hint || !guide) return;
+    const credit = form.type.value === 'expense'
+      && form.paymentMethod.value === 'card'
+      && form.cardId.selectedOptions[0]?.dataset.credit === '1';
+    if (!credit || !form.date.value) {
+      hint.hidden = true;
+      hint.textContent = '';
+      return;
+    }
+    const date = form.date.value;
+    const label = billLabel(date, guide.cycleDay, guide.asOf);
+    const { start, end } = billPeriod(date, guide.cycleDay);
+    if (end < guide.asOf) {
+      hint.textContent = `이 금액은 ${label} 구간에 들어갑니다. 이미 지난 청구 구간입니다.`;
+    } else if (start === billPeriod(guide.asOf, guide.cycleDay).start) {
+      hint.textContent = `이 금액은 ${label}에 들어갑니다. 다음 청구에 지금까지 ${guide.nextText}. 이번에 낼 금액은 ${guide.dueText}.`;
+    } else {
+      hint.textContent = `이 금액은 ${label}에 들어갑니다. 이번에 낼 금액은 ${guide.dueText}.`;
+    }
+    hint.hidden = false;
+  }
 
   function sync() {
     const type = form.type.value;
@@ -35,10 +111,14 @@
       const next = [...form.categoryId.options].find((option) => !option.disabled);
       if (next) form.categoryId.value = next.value;
     }
+    syncBillHint();
   }
 
   form.type.addEventListener('change', sync);
   form.paymentMethod.addEventListener('change', sync);
+  form.cardId.addEventListener('change', syncBillHint);
+  form.date.addEventListener('change', syncBillHint);
+  form.date.addEventListener('input', syncBillHint);
   sync();
   const amount = form.elements.namedItem('amount');
   if (amount && !amount.value) amount.focus();

@@ -14,7 +14,8 @@
 <section id="tx-entry" data-as-of="<%= page.asOf %>" class="rounded-[20px] border border-[#E5E8EB] bg-white p-6">
   <form data-editor method="post" action="<%= page.editingId ? '/transactions/' + page.editingId + '/update' : '/transactions' %>" autocomplete="off">
     <h2 class="text-[17px] font-bold"><%= page.editingId ? '거래 수정' : '거래 입력' %></h2>
-    <p class="mt-1 text-[13px] leading-5 text-[#8B95A1]">금액부터 적으면 됩니다. 저장하면 거래 내역으로 돌아갑니다. 체크·현금·계좌는 잔액이 줄고, 새로 넣는 신용카드 지출은 미결제 금액에 더해집니다.</p>
+    <p class="mt-1 text-[13px] leading-5 text-[#8B95A1]">금액부터 적으면 됩니다. 저장하면 거래 내역으로 돌아갑니다. 체크·현금·계좌는 잔액이 줄고, 새로 넣는 신용카드 지출은 다음 청구에 쌓입니다.</p>
+    <p data-bill-hint hidden class="mt-3 rounded-2xl bg-[#E8F3FF] px-4 py-3 text-[13px] leading-5 text-[#1B64DA]" role="status"></p>
     <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
       <label class="block text-[13px] font-medium text-[#4E5968] sm:col-span-2">금액
         <input name="amount" required inputmode="numeric" value="<%= values.amount %>" class="mt-1 w-full rounded-2xl border border-[#E5E8EB] px-4 py-4 text-[28px] font-bold tabular-nums outline-none focus:border-[#3182F6]" placeholder="12000">
@@ -40,7 +41,7 @@
         <label class="block text-[13px] font-medium text-[#4E5968]">카드
           <select name="cardId" class="<%= field %>">
             <% page.cards.forEach((item) => { %>
-              <option value="<%= item.id %>" <%= values.cardId === item.id ? 'selected' : '' %>><%= item.label %></option>
+              <option value="<%= item.id %>" data-credit="<%= item.credit ? '1' : '0' %>" <%= values.cardId === item.id ? 'selected' : '' %>><%= item.label %></option>
             <% }) %>
           </select>
         </label>
@@ -152,5 +153,6 @@
   <% } %>
 </details>
 
+<script id="bill-guide" type="application/json"><%- safeJson(page.billGuide) %></script>
 <script src="/js/transactions.js"></script>
 <%- include('partials/close') %>
