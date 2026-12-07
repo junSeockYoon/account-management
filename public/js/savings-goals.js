@@ -9,7 +9,8 @@
   const categorySelect = dialog.querySelector('[data-goal-category]');
   const accountSelect = dialog.querySelector('[data-goal-account]');
   const categoryWrap = dialog.querySelector('[data-goal-category-wrap]');
-  const accountWrap = dialog.querySelector('[data-goal-account-wrap]');
+  const accountLabel = dialog.querySelector('[data-goal-account-label]');
+  const allCashOption = accountSelect.querySelector('[data-all-cash]');
   const hint = dialog.querySelector('[data-goal-hint]');
   const submit = dialog.querySelector('[data-goal-submit]');
   const typeInputs = dialog.querySelectorAll('[data-goal-type-input]');
@@ -23,11 +24,13 @@
     const type = selectedType();
     const monthly = type === 'monthly';
     categoryWrap.classList.toggle('hidden', !monthly);
-    accountWrap.classList.toggle('hidden', monthly);
     categorySelect.disabled = !monthly;
-    accountSelect.disabled = monthly;
+    accountLabel.textContent = monthly ? '모으는 계좌' : '볼 계좌';
+    if (allCashOption) {
+      allCashOption.textContent = monthly ? '선택 안 함' : '현금성 전체';
+    }
     hint.textContent = monthly
-      ? '매달 모으기는 연결한 카테고리 지출 합이 이번 달 목표에 반영됩니다.'
+      ? '매달 모으기는 카테고리 지출로 진행률을 보고, 모으는 계좌는 어디에 모아 둘지 표시합니다.'
       : '잔액 유지는 선택한 계좌(또는 현금성 전체) 잔액과 목표를 비교합니다.';
   }
 

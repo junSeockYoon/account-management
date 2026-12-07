@@ -385,7 +385,7 @@ create table public.savings_goals (
   ),
   constraint savings_goals_monthly_shape check (
     goal_type <> 'monthly'
-    or (category_id is not null and account_id is null)
+    or category_id is not null
   )
 );
 

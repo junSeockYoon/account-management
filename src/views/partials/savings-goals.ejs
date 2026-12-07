@@ -8,7 +8,7 @@
     <div>
       <p class="text-[13px] font-medium text-[#6B7684]">목표 저금통</p>
       <h2 class="mt-1 text-[17px] font-bold">모아 두는 돈</h2>
-      <p class="mt-1 text-[13px] text-[#8B95A1]"><%= savingsGoals.monthLabel %> 기준으로 봅니다</p>
+      <p class="mt-1 text-[13px] text-[#8B95A1]"><%= savingsGoals.monthLabel %> 기준 · 계좌와 카테고리를 연결해 둡니다</p>
     </div>
     <button type="button" class="shrink-0 rounded-full bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white" data-open-goal>
       <% if (savingsGoals.empty) { %>만들기<% } else { %>추가<% } %>
@@ -16,7 +16,7 @@
   </div>
 
   <% if (savingsGoals.empty) { %>
-    <p class="mt-5 text-[14px] leading-6 text-[#8B95A1]">현금 유지, 경조사처럼 용도별 목표를 만들면 여기서 진행률이 보입니다.</p>
+    <p class="mt-5 text-[14px] leading-6 text-[#8B95A1]">현금 유지, 경조사처럼 용도별 목표를 만들고 모을 계좌를 연결하면 여기서 진행률이 보입니다.</p>
   <% } else { %>
     <ul class="mt-5 divide-y divide-[#F2F4F6]">
       <% savingsGoals.goals.forEach((goal) => { %>
@@ -76,7 +76,7 @@
         <label class="rounded-xl border border-[#E5E8EB] px-3 py-3 text-[14px] has-[:checked]:border-[#3182F6] has-[:checked]:bg-[#F2F8FF]">
           <input type="radio" name="goalType" value="monthly" class="sr-only" data-goal-type-input checked>
           <span class="font-semibold">매달 모으기</span>
-          <span class="mt-1 block text-[12px] text-[#8B95A1]">카테고리 지출로 채움</span>
+          <span class="mt-1 block text-[12px] text-[#8B95A1]">카테고리 + 계좌</span>
         </label>
         <label class="rounded-xl border border-[#E5E8EB] px-3 py-3 text-[14px] has-[:checked]:border-[#3182F6] has-[:checked]:bg-[#F2F8FF]">
           <input type="radio" name="goalType" value="balance" class="sr-only" data-goal-type-input>
@@ -95,15 +95,16 @@
         <% }) %>
       </select>
     </label>
-    <label class="mt-4 hidden text-[13px] font-medium text-[#4E5968]" data-goal-account-wrap>연결 계좌
+    <label class="mt-4 block text-[13px] font-medium text-[#4E5968]" data-goal-account-wrap>
+      <span data-goal-account-label>모으는 계좌</span>
       <select name="accountId" class="mt-1 w-full rounded-xl border border-[#E5E8EB] bg-white px-3 py-3 text-[15px] font-normal" data-goal-account>
-        <option value="">현금성 전체</option>
+        <option value="" data-all-cash>선택 안 함</option>
         <% savingsGoals.options.accounts.forEach((item) => { %>
           <option value="<%= item.id %>"><%= item.label %></option>
         <% }) %>
       </select>
     </label>
-    <p class="mt-3 text-[12px] leading-5 text-[#8B95A1]" data-goal-hint>매달 모으기는 연결한 카테고리 지출 합이 이번 달 목표에 반영됩니다.</p>
+    <p class="mt-3 text-[12px] leading-5 text-[#8B95A1]" data-goal-hint>매달 모으기는 카테고리 지출로 진행률을 보고, 모으는 계좌는 어디에 모아 둘지 표시합니다.</p>
     <div class="mt-5 flex justify-end">
       <button type="submit" class="rounded-full bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white" data-goal-submit>만들기</button>
     </div>

@@ -15,6 +15,7 @@ const FLASH = {
   'goal-deleted': '목표를 삭제했습니다.',
   'goal-invalid': '이름, 유형, 금액, 연결 항목을 확인해 주세요.',
   'goal-write': '목표를 저장하지 못했습니다. Supabase에서 savings-goals.sql을 먼저 실행해 주세요.',
+  'goal-account': '모으는 계좌를 저장하지 못했습니다. Supabase에서 savings-goals-account.sql을 실행해 주세요.',
   'goal-limit': '목표는 최대 12개까지 만들 수 있습니다.',
   'goal-missing': '목표를 찾지 못했습니다.',
 };
@@ -25,6 +26,13 @@ function accountLabel(account) {
 
 function cashAccounts(accounts) {
   return accounts.filter((item) => item.kind === 'checking' || item.kind === 'parking' || item.kind === 'brokerage');
+}
+
+function parseAccountId(raw) {
+  const accountId = String(raw || '').trim();
+  if (!accountId) return '';
+  const allowed = cashAccounts(accountRepository.findAll()).some((item) => item.id === accountId);
+  return allowed ? accountId : null;
 }
 
 function sumCategory(transactions, categoryId, start, end) {
@@ -59,23 +67,23 @@ function balanceCurrent(goal, accounts) {
   return cashAccounts(accounts).reduce((total, item) => total + item.balance, 0);
 }
 
+function accountLine(goal, accountMap) {
+  if (!goal.accountId) return goal.goalType === 'balance' ? '현금성 전체' : '계좌 미지정';
+  if (!accountMap.has(goal.accountId)) return '삭제된 계좌';
+  return accountLabel(accountMap.get(goal.accountId));
+}
+
 function presentGoal(goal, { asOf, accounts, categories, transactions }) {
   const names = new Map(categories.map((item) => [item.id, item.name]));
   const accountMap = new Map(accounts.map((item) => [item.id, item]));
   const start = monthStart(asOf);
-  let current = 0;
-  let typeLabel = '';
-  let linkLabel = '';
-  let statusLine = '';
-  let tone = 'ok';
+  const accountText = accountLine(goal, accountMap);
 
   if (goal.goalType === 'balance') {
-    current = balanceCurrent(goal, accounts);
-    typeLabel = '잔액 유지';
-    linkLabel = goal.accountId && accountMap.has(goal.accountId)
-      ? accountLabel(accountMap.get(goal.accountId))
-      : '현금성 전체';
+    const current = balanceCurrent(goal, accounts);
     const view = progressView(current, goal.targetAmount);
+    let statusLine = '';
+    let tone = 'ok';
     if (view.over || view.met) {
       statusLine = view.met ? '목표 잔액에 맞춰 있습니다' : `목표보다 ${view.remainingText} 더 있습니다`;
       tone = 'ok';
@@ -87,21 +95,22 @@ function presentGoal(goal, { asOf, accounts, categories, transactions }) {
       id: goal.id,
       name: goal.name,
       goalType: goal.goalType,
-      typeLabel,
-      linkLabel,
+      typeLabel: '잔액 유지',
+      linkLabel: accountText,
+      accountText,
       categoryId: '',
       accountId: goal.accountId || '',
       ...view,
       statusLine,
       tone,
-      fillMode: 'keep',
     };
   }
 
-  current = sumCategory(transactions, goal.categoryId, start, asOf);
-  typeLabel = '매달 모으기';
-  linkLabel = names.get(goal.categoryId) || '카테고리';
+  const current = sumCategory(transactions, goal.categoryId, start, asOf);
   const view = progressView(current, goal.targetAmount);
+  const categoryName = names.get(goal.categoryId) || '카테고리';
+  let statusLine = '';
+  let tone = 'ok';
   if (view.over) {
     statusLine = `이번 달 목표를 ${view.remainingText} 넘겼습니다`;
     tone = 'over';
@@ -117,14 +126,14 @@ function presentGoal(goal, { asOf, accounts, categories, transactions }) {
     id: goal.id,
     name: goal.name,
     goalType: goal.goalType,
-    typeLabel,
-    linkLabel,
+    typeLabel: '매달 모으기',
+    linkLabel: `${categoryName} · ${accountText}`,
+    accountText,
     categoryId: goal.categoryId,
-    accountId: '',
+    accountId: goal.accountId || '',
     ...view,
     statusLine,
     tone,
-    fillMode: 'fill',
   };
 }
 
@@ -170,16 +179,12 @@ function parseGoal(body) {
   const name = form.text(body.name, 40);
   const goalType = form.oneOf(body.goalType, ['balance', 'monthly']);
   const targetAmount = form.integerAmount(String(body.targetAmount ?? '').replace(/,/g, ''));
-  if (!name || !goalType || targetAmount == null || targetAmount < 1 || targetAmount > MAX_AMOUNT) {
+  const accountId = parseAccountId(body.accountId);
+  if (!name || !goalType || targetAmount == null || targetAmount < 1 || targetAmount > MAX_AMOUNT || accountId == null) {
     return null;
   }
 
   if (goalType === 'balance') {
-    const accountId = String(body.accountId || '').trim();
-    if (accountId) {
-      const allowed = cashAccounts(accountRepository.findAll()).some((item) => item.id === accountId);
-      if (!allowed) return null;
-    }
     return {
       name,
       goalType,
@@ -198,9 +203,15 @@ function parseGoal(body) {
     goalType,
     targetAmount,
     categoryId,
-    accountId: '',
+    accountId,
     archived: false,
   };
+}
+
+function writeError(err, parsed) {
+  if (err.code !== 'WRITE' && err.code !== 'NO_USER') throw err;
+  if (parsed && parsed.goalType === 'monthly' && parsed.accountId) return { ok: false, error: 'goal-account' };
+  return { ok: false, error: 'goal-write' };
 }
 
 async function create(body) {
@@ -217,8 +228,7 @@ async function create(body) {
     });
     return { ok: true, notice: 'goal-created' };
   } catch (err) {
-    if (err.code === 'WRITE' || err.code === 'NO_USER') return { ok: false, error: 'goal-write' };
-    throw err;
+    return writeError(err, parsed);
   }
 }
 
@@ -234,8 +244,7 @@ async function update(id, body) {
     });
     return { ok: true, notice: 'goal-updated' };
   } catch (err) {
-    if (err.code === 'WRITE' || err.code === 'NO_USER') return { ok: false, error: 'goal-write' };
-    throw err;
+    return writeError(err, parsed);
   }
 }
 
