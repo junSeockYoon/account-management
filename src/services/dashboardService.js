@@ -196,10 +196,25 @@ function getDashboard() {
       ? '전월 같은 기간보다 줄었습니다'
       : '전월 같은 기간과 같습니다';
 
+  const history = buildHistory(getState().netWorthMonths, snapshot, asOf);
+  let netWorthChange = null;
+  if (history.length >= 2) {
+    const current = history[history.length - 1];
+    const previous = history[history.length - 2];
+    const change = current.amount - previous.amount;
+    netWorthChange = {
+      amount: change,
+      text: formatSignedKRW(change),
+      direction: change > 0 ? 'up' : change < 0 ? 'down' : 'flat',
+      previousLabel: previous.label,
+    };
+  }
+
   return {
     snapshot,
-    history: buildHistory(getState().netWorthMonths, snapshot, asOf),
-    netWorth: { amount: netWorth, text: formatKRW(netWorth) },
+    history,
+    netWorth: { amount: netWorth, text: formatKRW(netWorth), compact: formatMan(netWorth) },
+    netWorthChange,
     assets: { amount: assets, text: formatKRW(assets), compact: formatMan(assets) },
     liabilities: { amount: liabilities, text: formatKRW(liabilities) },
     monthExpense: {
@@ -220,7 +235,6 @@ function getDashboard() {
       previousRangeLabel: `${formatMonthDay(previousStart)}–${formatMonthDay(previousEnd)}`,
     },
     portfolio: buildPortfolio(cash, safe, investment),
-    topCategories: buildTopCategories(transactions, categories, periodStart, periodEnd, recordedExpense),
     maturities: buildMaturities(deposits, savings, asOf),
     cardLimit: cardLimit.present(
       transactions,
