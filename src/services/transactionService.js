@@ -94,6 +94,47 @@ function pageHref(params) {
   return text ? `/transactions?${text}` : '/transactions';
 }
 
+const WEEKDAY_LABELS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+
+function dayTitle(iso) {
+  const [year, month, day] = iso.split('-').map(Number);
+  const weekday = WEEKDAY_LABELS[new Date(year, month - 1, day).getDay()] || '';
+  return `${weekday} ${formatMonthDay(iso)}`.trim();
+}
+
+function buildGroups(rows) {
+  const groups = [];
+  rows.forEach((row) => {
+    const item = (({ form, search, amount, ...rest }) => rest)(row);
+    let group = groups[groups.length - 1];
+    if (!group || group.date !== row.date) {
+      group = {
+        date: row.date,
+        title: dayTitle(row.date),
+        expense: 0,
+        income: 0,
+        transfer: 0,
+        items: [],
+      };
+      groups.push(group);
+    }
+    group[row.type] += row.amount;
+    group.items.push(item);
+  });
+  return groups.map((group) => ({
+    date: group.date,
+    title: group.title,
+    totalText: group.expense > 0
+      ? `지출 ${formatKRW(group.expense)}`
+      : group.income > 0
+        ? `수입 ${formatKRW(group.income)}`
+        : group.transfer > 0
+          ? `이체 ${formatKRW(group.transfer)}`
+          : '',
+    items: group.items,
+  }));
+}
+
 function buildCalendar(transactions, monthKey, asOf, selectedDay, hrefParams) {
   const [year, month] = monthKey.split('-').map(Number);
   const startWeekday = new Date(year, month - 1, 1).getDay();
@@ -371,63 +412,64 @@ function getPage(query) {
     totals[row.type] += row.amount;
   });
 
-  const records = {};
-  rows.forEach((row) => {
-    records[row.id] = row.form;
-  });
+  const filterBase = {
+    month: month === 'all' ? 'all' : month,
+    q,
+    day,
+  };
+  const monthNavBase = { type: type === 'all' ? '' : type, q };
 
   return {
     month,
     type,
     q,
     day,
-    dayLabel: day ? formatMonthDay(day) : '',
+    dayLabel: day ? dayTitle(day) : '',
     clearDayHref: day ? pageHref({ month, ...hrefParams }) : '',
     asOf,
+    monthLabel: month === 'all' ? '전체 기간' : `${calendarKey.slice(0, 4)}년 ${Number(calendarKey.slice(5, 7))}월`,
+    prevMonthHref: month !== 'all' && monthIndex >= 0 && months[monthIndex + 1]
+      ? pageHref({ month: months[monthIndex + 1].value, ...monthNavBase })
+      : '',
+    nextMonthHref: month !== 'all' && monthIndex > 0
+      ? pageHref({ month: months[monthIndex - 1].value, ...monthNavBase })
+      : '',
+    allHref: pageHref({ month: 'all', ...monthNavBase }),
     months,
     types: [
       { value: 'all', label: '전체' },
       { value: 'expense', label: '지출' },
       { value: 'income', label: '수입' },
       { value: 'transfer', label: '이체' },
-    ],
+    ].map((item) => ({
+      ...item,
+      active: type === item.value,
+      href: pageHref({
+        ...filterBase,
+        type: item.value === 'all' ? '' : item.value,
+      }),
+    })),
     totals: {
       expenseText: formatKRW(totals.expense),
       incomeText: formatKRW(totals.income),
       transferText: formatKRW(totals.transfer),
       count: rows.length,
+      headline: type === 'income'
+        ? `수입 ${formatKRW(totals.income)}`
+        : type === 'transfer'
+          ? `이체 ${formatKRW(totals.transfer)}`
+          : `지출 ${formatKRW(totals.expense)}`,
     },
-    rows: rows.map(({ form, search, amount, ...row }) => row),
-    records,
-    categories: categoryRepository.findAll().map((item) => ({
-      id: item.id,
-      name: item.name,
-      group: item.group,
-    })),
-    accounts: accountRepository.findAll().map((item) => ({ id: item.id, label: accountLabel(item) })),
-    cards: cardRepository.findAll().map((item) => ({
-      id: item.id,
-      label: `${item.issuer} ${item.name}`,
-    })),
-    targets: [
-      ...accountRepository.findAll().map((item) => ({
-        value: `account:${item.id}`,
-        label: accountLabel(item),
-      })),
-      ...savingsRepository.findAll().map((item) => ({
-        value: `savings:${item.id}`,
-        label: `${item.bankName} ${item.productName}`,
-      })),
-    ],
-    recurring: recurringRepository.findAll()
-      .map((item) => presentRecurring(item, index))
-      .sort((a, b) => a.chargeDay - b.chargeDay || a.title.localeCompare(b.title, 'ko')),
+    groups: buildGroups(rows),
     calendar: {
       ...buildCalendar(transactions, calendarKey, asOf, day, hrefParams),
+      open: query.calendar === '1',
       prevHref: monthIndex >= 0 && months[monthIndex + 1]
-        ? pageHref({ month: months[monthIndex + 1].value, ...hrefParams })
+        ? pageHref({ month: months[monthIndex + 1].value, ...hrefParams, calendar: '1' })
         : '',
-      nextHref: monthIndex > 0 ? pageHref({ month: months[monthIndex - 1].value, ...hrefParams }) : '',
+      nextHref: monthIndex > 0
+        ? pageHref({ month: months[monthIndex - 1].value, ...hrefParams, calendar: '1' })
+        : '',
     },
     notice: NOTICES[query.notice] || '',
     detail: cleanDetail(query.detail),

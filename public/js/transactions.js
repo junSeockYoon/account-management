@@ -8,6 +8,36 @@
 })();
 
 (function () {
+  document.querySelectorAll('details').forEach((details) => {
+    const label = details.querySelector('summary span:last-child');
+    if (!label) return;
+    const sync = () => {
+      label.textContent = details.open ? '접기' : '펼치기';
+    };
+    details.addEventListener('toggle', sync);
+    sync();
+  });
+})();
+
+(function () {
+  document.querySelectorAll('[data-tx-row]').forEach((row) => {
+    const toggle = row.querySelector('[data-tx-toggle]');
+    const actions = row.querySelector('[data-tx-actions]');
+    if (!toggle || !actions) return;
+    toggle.addEventListener('click', () => {
+      const open = actions.classList.toggle('hidden') === false;
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      document.querySelectorAll('[data-tx-actions]').forEach((other) => {
+        if (other === actions) return;
+        other.classList.add('hidden');
+        const otherToggle = other.closest('[data-tx-row]')?.querySelector('[data-tx-toggle]');
+        if (otherToggle) otherToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+  });
+})();
+
+(function () {
   const root = document.getElementById('tx-entry');
   if (!root) return;
   const form = root.querySelector('[data-editor]');
