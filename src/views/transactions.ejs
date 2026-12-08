@@ -125,6 +125,9 @@
                     <% if (item.billLabel) { %>
                       <span class="rounded-full bg-[#E8F3FF] px-2 py-1 text-[11px] font-semibold text-[#3182F6]"><%= item.billLabel %></span>
                     <% } %>
+                    <% if (item.installmentLabel) { %>
+                      <span class="rounded-full bg-[#FFF7ED] px-2 py-1 text-[11px] font-semibold text-[#C2410C]"><%= item.installmentLabel %></span>
+                    <% } %>
                   </div>
                   <p class="mt-2 truncate font-semibold"><%= item.memo || item.where %></p>
                   <% if (item.memo) { %>

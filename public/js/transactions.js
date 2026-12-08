@@ -96,6 +96,34 @@
     return `${month}월 청구`;
   }
 
+  const installmentBox = form.querySelector('[data-for="installment"]');
+  const installmentHint = form.querySelector('[data-installment-hint]');
+  const installmentSelect = form.querySelector('[data-installment-months]');
+
+  function formatWon(amount) {
+    return `${Math.round(amount).toLocaleString('ko-KR')}원`;
+  }
+
+  function syncInstallmentHint() {
+    if (!installmentHint) return;
+    const credit = form.type.value === 'expense'
+      && form.paymentMethod.value === 'card'
+      && form.cardId.selectedOptions[0]?.dataset.credit === '1';
+    const months = Number(installmentSelect?.value || form.elements.namedItem('installmentMonths')?.value || 1);
+    const amount = Number(String(form.amount.value || '').replace(/,/g, ''));
+    if (!credit || !(months >= 2) || !Number.isFinite(amount) || amount < months) {
+      installmentHint.hidden = true;
+      installmentHint.textContent = '';
+      return;
+    }
+    const base = Math.floor(amount / months);
+    const first = base + (amount - base * months);
+    installmentHint.textContent = first === base
+      ? `매월 ${formatWon(base)} · ${months}회 · 총액 ${formatWon(amount)}`
+      : `1회 ${formatWon(first)}, 이후 매월 ${formatWon(base)} · ${months}회 · 총액 ${formatWon(amount)}`;
+    installmentHint.hidden = false;
+  }
+
   function syncBillHint() {
     if (!hint || !guide) return;
     const credit = form.type.value === 'expense'
@@ -109,6 +137,12 @@
     const date = form.date.value;
     const label = billLabel(date, guide.cycleDay, guide.asOf);
     const { start, end } = billPeriod(date, guide.cycleDay);
+    const months = Number(installmentSelect?.value || 1);
+    if (months >= 2) {
+      hint.textContent = `할부 1회차(${label})만 이번 청구 흐름에 들어가고, 남은 회차는 이후 달에 나눠집니다.`;
+      hint.hidden = false;
+      return;
+    }
     if (end < guide.asOf) {
       hint.textContent = `이 금액은 ${label} 구간에 들어갑니다. 이미 지난 청구 구간입니다.`;
     } else if (start === billPeriod(guide.asOf, guide.cycleDay).start) {
@@ -129,9 +163,12 @@
       option.disabled = type === 'income' && option.value === 'card';
     });
     const card = type === 'expense' && form.paymentMethod.value === 'card';
+    const credit = card && form.cardId.selectedOptions[0]?.dataset.credit === '1';
     const showAccount = type === 'income' || type === 'transfer' || !card;
     form.querySelector('[data-for="card"]').hidden = !card;
     form.querySelector('[data-for="account"]').hidden = !showAccount;
+    if (installmentBox) installmentBox.hidden = !credit;
+    if (!credit && installmentSelect) installmentSelect.value = '1';
     const labels = { income: '입금 계좌', transfer: '출금 계좌', expense: form.paymentMethod.value === 'cash' ? '현금 계좌' : '출금 계좌' };
     form.querySelector('[data-account-label]').textContent = labels[type] || '계좌';
     [...form.categoryId.options].forEach((option) => {
@@ -142,13 +179,24 @@
       if (next) form.categoryId.value = next.value;
     }
     syncBillHint();
+    syncInstallmentHint();
   }
 
   form.type.addEventListener('change', sync);
   form.paymentMethod.addEventListener('change', sync);
-  form.cardId.addEventListener('change', syncBillHint);
+  form.cardId.addEventListener('change', sync);
   form.date.addEventListener('change', syncBillHint);
   form.date.addEventListener('input', syncBillHint);
+  form.amount.addEventListener('input', () => {
+    syncBillHint();
+    syncInstallmentHint();
+  });
+  if (installmentSelect) {
+    installmentSelect.addEventListener('change', () => {
+      syncBillHint();
+      syncInstallmentHint();
+    });
+  }
   sync();
   const amount = form.elements.namedItem('amount');
   if (amount && !amount.value) amount.focus();

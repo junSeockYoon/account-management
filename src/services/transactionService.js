@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const accountRepository = require('../repositories/accountRepository');
 const savingsRepository = require('../repositories/savingsRepository');
 const cardRepository = require('../repositories/cardRepository');
@@ -8,10 +9,13 @@ const recurringRepository = require('../repositories/recurringRepository');
 const weeklyChallenge = require('../services/weeklyChallenge');
 const cardLimit = require('../services/cardLimit');
 const form = require('../utils/form');
-const { formatKRW, formatSignedKRW, formatMonthDay } = require('../utils/format');
+const { formatKRW, formatSignedKRW, formatMonthDay, shiftMonth } = require('../utils/format');
+
+const MAX_INSTALLMENTS = 36;
 
 const NOTICES = {
   created: '저장했습니다.',
+  'created-installment': '할부로 저장했습니다. 회차별로 나눠 두었습니다.',
   updated: '수정했습니다.',
   deleted: '삭제했습니다.',
   recurring: '매달 고정 지출을 저장했습니다.',
@@ -23,6 +27,7 @@ const ERRORS = {
   notfound: '거래를 찾지 못했습니다.',
   nouser: 'Supabase에 가입한 사용자가 없어 저장할 수 없습니다.',
   statement: '미결제 포함 여부를 저장하지 못했습니다. Supabase에서 card-statement.sql을 실행해 주세요.',
+  installment: '할부를 저장하지 못했습니다. Supabase에서 installments.sql을 실행해 주세요.',
   'recur-invalid': '금액, 날짜, 카테고리, 결제 수단을 다시 확인해 주세요.',
   'recur-write': '고정 지출을 저장하지 못했습니다. Supabase에서 recurring.sql을 실행해 주세요.',
 };
@@ -209,6 +214,24 @@ function parseTarget(value) {
   return null;
 }
 
+function splitAmounts(total, months) {
+  const base = Math.floor(total / months);
+  const rem = total - base * months;
+  return Array.from({ length: months }, (_, index) => (index === 0 ? base + rem : base));
+}
+
+function parseInstallmentMonths(body, tx) {
+  if (tx.type !== 'expense' || tx.paymentMethod !== 'card') return 1;
+  const card = cardRepository.findById(tx.cardId);
+  if (!card || card.type !== 'credit') return 1;
+  const raw = String(body.installmentMonths ?? '1').trim();
+  if (!/^\d{1,2}$/.test(raw)) return null;
+  const months = Number(raw);
+  if (months < 1 || months > MAX_INSTALLMENTS) return null;
+  if (months >= 2 && tx.amount < months) return null;
+  return months;
+}
+
 function parse(body) {
   const type = form.oneOf(body.type, ['income', 'expense', 'transfer']);
   const amount = form.integerAmount(body.amount);
@@ -329,7 +352,20 @@ function blankForm(asOf) {
     categoryId: expense ? expense.id : '',
     expenseClass: 'variable',
     memo: '',
+    installmentMonths: '1',
+    installmentLocked: false,
+    installmentLabel: '',
   };
+}
+
+function installmentChoices() {
+  return [
+    { value: '1', label: '일시불' },
+    ...Array.from({ length: MAX_INSTALLMENTS - 1 }, (_, index) => {
+      const months = index + 2;
+      return { value: String(months), label: `${months}개월` };
+    }),
+  ];
 }
 
 function formChoices(index) {
@@ -358,6 +394,7 @@ function formChoices(index) {
     recurring: recurringRepository.findAll()
       .map((item) => presentRecurring(item, index))
       .sort((a, b) => a.chargeDay - b.chargeDay || a.title.localeCompare(b.title, 'ko')),
+    installmentMonths: installmentChoices(),
   };
 }
 
@@ -506,6 +543,12 @@ function decorate(tx, index) {
   const bill = tx.type === 'expense' && creditCard
     ? cardLimit.billFor(tx, asOf, cycleDay, [...index.cards.values()])
     : null;
+  const installment = tx.installmentMonths >= 2 && tx.installmentIndex >= 1
+    ? {
+      label: `${tx.installmentIndex}/${tx.installmentMonths}회`,
+      totalText: formatKRW(tx.installmentTotal || 0),
+    }
+    : null;
   return {
     id: tx.id,
     date: tx.date,
@@ -517,6 +560,7 @@ function decorate(tx, index) {
     categoryName: category ? category.name : '기타',
     categoryColor: category && /^#[0-9A-Fa-f]{6}$/.test(category.color) ? category.color : '#94A3B8',
     billLabel: bill ? bill.label : '',
+    installmentLabel: installment ? installment.label : '',
     where,
     memo: tx.memo,
     amountText: tx.type === 'transfer' ? formatKRW(tx.amount) : formatSignedKRW(signed),
@@ -525,7 +569,14 @@ function decorate(tx, index) {
     statement: tx.type === 'expense' && creditCard
       ? { included: tx.includedInUnpaid !== false }
       : null,
-    search: [tx.memo, category ? category.name : '', where, TYPE_LABELS[tx.type], classLabel]
+    search: [
+      tx.memo,
+      category ? category.name : '',
+      where,
+      TYPE_LABELS[tx.type],
+      classLabel,
+      installment ? installment.label : '',
+    ]
       .join(' ')
       .toLowerCase(),
     form: {
@@ -539,6 +590,11 @@ function decorate(tx, index) {
       categoryId: tx.categoryId,
       expenseClass: tx.expenseClass || 'variable',
       memo: tx.memo || '',
+      installmentMonths: tx.installmentMonths >= 2 ? String(tx.installmentMonths) : '1',
+      installmentLocked: Boolean(tx.installmentGroupId),
+      installmentLabel: installment
+        ? `${installment.label} · 총액 ${installment.totalText}`
+        : '',
     },
   };
 }
@@ -584,12 +640,54 @@ async function commitNew(tx) {
   return true;
 }
 
+async function commitInstallments(tx, months) {
+  const amounts = splitAmounts(tx.amount, months);
+  const groupId = crypto.randomUUID();
+  const rows = amounts.map((amount, index) => ({
+    ...tx,
+    amount,
+    date: shiftMonth(tx.date, index),
+    balanceApplied: true,
+    includedInUnpaid: false,
+    installmentGroupId: groupId,
+    installmentMonths: months,
+    installmentIndex: index + 1,
+    installmentTotal: tx.amount,
+  }));
+  for (const row of rows) {
+    if (!apply(row, 1)) return null;
+  }
+  for (const row of rows) {
+    await transactionRepository.insert(row);
+  }
+  await saveEffects(rows[0]);
+  return rows[0];
+}
+
 async function create(body) {
   const parsed = parse(body);
   if (!parsed) return fail('invalid', body);
+  const months = parseInstallmentMonths(body, parsed);
+  if (months == null) return fail('invalid', body);
   try {
+    if (months >= 2) {
+      const first = await commitInstallments(parsed, months);
+      if (!first) return fail('invalid', body);
+      return ok(
+        'created-installment',
+        first.date.slice(0, 7),
+        saveDetail(
+          `${months}개월 · 1회 ${formatKRW(first.amount)}`,
+          weeklyChallenge.savedText(first),
+          cardLimit.billSavedText(first),
+        ),
+      );
+    }
     if (!await commitNew(parsed)) return fail('invalid', body);
   } catch (err) {
+    if (err.code === 'WRITE' && months >= 2) {
+      return { ok: false, error: 'installment', month: parsed.date.slice(0, 7) };
+    }
     const failed = writeFailure(err);
     if (failed) return { ...failed, month: parsed.date.slice(0, 7) };
     throw err;
@@ -607,6 +705,12 @@ async function update(id, body) {
   const tx = transactionRepository.findById(id);
   if (!tx) return fail('notfound', body);
   const previous = { ...tx };
+  const installmentFields = {
+    installmentGroupId: tx.installmentGroupId || '',
+    installmentMonths: tx.installmentMonths,
+    installmentIndex: tx.installmentIndex,
+    installmentTotal: tx.installmentTotal,
+  };
   if (tx.balanceApplied) {
     apply(tx, -1);
     if (!apply({ ...tx, ...parsed }, 1)) {
@@ -614,7 +718,7 @@ async function update(id, body) {
       return fail('invalid', body);
     }
   }
-  Object.assign(tx, parsed);
+  Object.assign(tx, parsed, installmentFields);
   try {
     await transactionRepository.save(tx);
     await saveEffects(previous);

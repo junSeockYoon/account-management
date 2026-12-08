@@ -215,6 +215,38 @@ alter table public.transactions
 alter table public.transactions
   add column included_in_unpaid boolean not null default true;
 
+alter table public.transactions
+  add column installment_group_id uuid;
+
+alter table public.transactions
+  add column installment_months smallint;
+
+alter table public.transactions
+  add column installment_index smallint;
+
+alter table public.transactions
+  add column installment_total bigint;
+
+alter table public.transactions
+  add constraint transactions_installment_shape check (
+    (
+      installment_group_id is null
+      and installment_months is null
+      and installment_index is null
+      and installment_total is null
+    )
+    or (
+      installment_group_id is not null
+      and installment_months between 2 and 36
+      and installment_index between 1 and installment_months
+      and installment_total between 1 and 100000000
+    )
+  );
+
+create index transactions_installment_group_idx
+  on public.transactions (user_id, installment_group_id)
+  where installment_group_id is not null;
+
 create unique index transactions_recurring_month_idx
   on public.transactions (recurring_id, ((date_trunc('month', occurred_on::timestamp))::date))
   where recurring_id is not null;

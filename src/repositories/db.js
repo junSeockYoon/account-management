@@ -179,6 +179,10 @@ const tables = {
         includedInUnpaid: Object.prototype.hasOwnProperty.call(row, 'included_in_unpaid')
           ? row.included_in_unpaid === true
           : undefined,
+        installmentGroupId: row.installment_group_id || '',
+        installmentMonths: num(row.installment_months),
+        installmentIndex: num(row.installment_index),
+        installmentTotal: num(row.installment_total),
       };
     },
     toRow(item, userId) {
@@ -199,6 +203,12 @@ const tables = {
       };
       if (item.recurringId) row.recurring_id = item.recurringId;
       if (typeof item.includedInUnpaid === 'boolean') row.included_in_unpaid = item.includedInUnpaid;
+      if (item.installmentGroupId) {
+        row.installment_group_id = item.installmentGroupId;
+        row.installment_months = item.installmentMonths;
+        row.installment_index = item.installmentIndex;
+        row.installment_total = item.installmentTotal;
+      }
       return row;
     },
   },
