@@ -17,6 +17,9 @@ app.locals.safeJson = safeJson;
 app.use(express.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Read-only API for Muse (API-key auth, bypasses session login)
+app.use('/api/muse', require('./src/routes/muse'));
+
 const openPaths = new Set(['/login', '/signup', '/logout']);
 
 app.use((req, res, next) => {

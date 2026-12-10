@@ -328,13 +328,13 @@ function requestToken(explicit) {
   return require('./store').getState().accessToken;
 }
 
-async function rest(path, token, { method = 'GET', body, prefer } = {}) {
+async function rest(path, token, { method = 'GET', body, prefer, apiKey } = {}) {
   const missing = configError();
   if (missing) throw missing;
   const access = requestToken(token);
   if (!access) throw fail('UNAUTHORIZED');
   const headers = {
-    apikey: process.env.SUPABASE_PUBLISHABLE_KEY,
+    apikey: apiKey || process.env.SUPABASE_PUBLISHABLE_KEY,
     Authorization: `Bearer ${access}`,
     'Content-Type': 'application/json',
   };
@@ -355,33 +355,34 @@ async function rest(path, token, { method = 'GET', body, prefer } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-async function rows(table, token, userId) {
+async function rows(table, token, userId, options) {
   const query = userId ? `?select=*&user_id=eq.${userId}` : '?select=*';
-  const list = await rest(`${table}${query}`, token);
+  const list = await rest(`${table}${query}`, token, options);
   return (list || []).map((row) => tables[table].fromRow(row));
 }
 
-async function optionalRows(table, token, userId) {
+async function optionalRows(table, token, userId, options) {
   if (!userId) return [];
   try {
-    return await rows(table, token, userId);
+    return await rows(table, token, userId, options);
   } catch (err) {
     if (err.code !== 'WRITE') throw err;
     return [];
   }
 }
 
-async function loadProfiles(token) {
+async function loadProfiles(token, options) {
   const selects = [
     'id,display_name,as_of,usd_rate,monthly_card_limit,card_cycle_day,cut_category_id,cut_amount,cut_month,report_hash,report_text',
     'id,display_name,as_of,usd_rate,monthly_card_limit,card_cycle_day',
     'id,display_name,as_of,usd_rate,monthly_card_limit',
     'id,display_name,as_of,usd_rate',
   ];
+  const filter = options && options.userId ? `&id=eq.${encodeURIComponent(options.userId)}` : '&order=created_at.asc';
   let lastError;
   for (const select of selects) {
     try {
-      return await rest(`profiles?select=${select}`, token);
+      return await rest(`profiles?select=${select}${filter}`, token, options);
     } catch (err) {
       if (err.code !== 'WRITE') throw err;
       lastError = err;
@@ -390,24 +391,24 @@ async function loadProfiles(token) {
   throw lastError;
 }
 
-async function fetchState(token) {
+async function fetchState(token, options) {
   const missing = configError();
   if (missing) throw missing;
-  const profiles = await loadProfiles(token);
+  const profiles = await loadProfiles(token, options);
   const profile = profiles && profiles[0];
   const userId = (profile && profile.id) || userIdFromToken(token);
   const [categories, accounts, deposits, savings, stocks, cards, transactions, recurring, netWorthMonths, weeklyChallenges, savingsGoals] = await Promise.all([
-    rest('categories?select=id,name,group,color,sort_order&order=sort_order.asc', token),
-    userId ? rows('accounts', token, userId) : [],
-    userId ? rows('deposits', token, userId) : [],
-    userId ? rows('savings', token, userId) : [],
-    userId ? rows('stocks', token, userId) : [],
-    userId ? rows('cards', token, userId) : [],
-    userId ? rows('transactions', token, userId) : [],
-    optionalRows('recurring_expenses', token, userId),
-    optionalRows('net_worth_months', token, userId),
-    optionalRows('weekly_challenges', token, userId),
-    optionalRows('savings_goals', token, userId),
+    rest('categories?select=id,name,group,color,sort_order&order=sort_order.asc', token, options),
+    userId ? rows('accounts', token, userId, options) : [],
+    userId ? rows('deposits', token, userId, options) : [],
+    userId ? rows('savings', token, userId, options) : [],
+    userId ? rows('stocks', token, userId, options) : [],
+    userId ? rows('cards', token, userId, options) : [],
+    userId ? rows('transactions', token, userId, options) : [],
+    optionalRows('recurring_expenses', token, userId, options),
+    optionalRows('net_worth_months', token, userId, options),
+    optionalRows('weekly_challenges', token, userId, options),
+    optionalRows('savings_goals', token, userId, options),
   ]);
 
   return {
@@ -523,8 +524,16 @@ async function remove(table, id) {
   await rest(`${table}?id=eq.${encodeURIComponent(id)}`, null, { method: 'DELETE' });
 }
 
+async function fetchStateAsService() {
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!process.env.SUPABASE_URL || !secret) throw fail('CONFIG');
+  return fetchState(secret, { apiKey: secret, userId: process.env.MUSE_USER_ID || '' });
+}
+
 module.exports = {
   fetchState,
+  fetchStateAsService,
+  todaySeoul,
   insert,
   update,
   syncAsOf,
