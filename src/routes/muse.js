@@ -36,4 +36,34 @@ router.all('/summary', (req, res) => {
   res.status(405).json({ error: 'method not allowed' });
 });
 
+// Read-only: yesterday (or ?date=YYYY-MM-DD) spending for Muse.
+// Endpoint: GET /api/muse/daily?date=YYYY-MM-DD
+router.get('/daily', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (!museService.isAuthorized(req.get('X-Muse-Api-Key'))) {
+    res.status(401).json({ error: 'unauthorized' });
+    return;
+  }
+
+  const today = db.todaySeoul();
+  const date = museService.resolveDailyDate(req.query || {}, today);
+  if (!date) {
+    res.status(400).json({ error: 'invalid date' });
+    return;
+  }
+
+  try {
+    const state = await db.fetchStateAsService();
+    res.status(200).json(museService.buildDaily(state, date));
+  } catch (err) {
+    console.error('muse daily error:', err.code || err.message);
+    res.status(500).json({ error: 'internal error' });
+  }
+});
+
+router.all('/daily', (req, res) => {
+  res.status(405).json({ error: 'method not allowed' });
+});
+
 module.exports = router;

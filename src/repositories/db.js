@@ -175,6 +175,7 @@ const tables = {
         expenseClass: row.expense_class,
         memo: row.memo || '',
         balanceApplied: row.balance_applied,
+        createdAt: row.created_at || '',
         recurringId: row.recurring_id || null,
         includedInUnpaid: Object.prototype.hasOwnProperty.call(row, 'included_in_unpaid')
           ? row.included_in_unpaid === true
