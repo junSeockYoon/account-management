@@ -9,7 +9,7 @@
     "check:mock": "node -e \"require('./src/repositories/db')\""
   },
   "engines": {
-    "node": "20.x"
+    "node": "26.x"
   },
   "dependencies": {
     "ejs": "^3.1.10",
