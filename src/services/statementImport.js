@@ -30,18 +30,215 @@ function guessCategoryId(merchant) {
   return categories[0] ? categories[0].id : null;
 }
 
-function dedupeKey(date, amount, merchant, cardId) {
-  return `${date}|${amount}|${normalizeMerchantKey(merchant)}|${cardId}`;
+const MODEL = () => process.env.DEEPSEEK_MODEL || 'deepseek-flash';
+
+const MATCH_PROMPT = [
+  '카드 명세서 한 줄이 이미 적어 둔 거래와 같은 결제인지 고릅니다.',
+  '가맹점 이름과 메모는 달라도 됩니다. 날짜는 같고, 금액은 카드 할인만큼 다를 수 있습니다.',
+  '이용금액과 청구금액 사이, 또는 그 금액에서 12%·500원 안쪽이면 같은 결제 후보입니다.',
+  '같은 날의 다른 결제, 메모가 비어 카테고리만 있는 경우, 확신이 없는 경우는 빼십시오.',
+  '후보는 각 줄에 적힌 id만 쓸 수 있습니다. JSON만 반환합니다.',
+  '{"matches":[{"row":0,"id":"후보 id"}]}',
+  '맞는 것이 없으면 {"matches":[]} 입니다.',
+].join('\n');
+
+function amountRelation(existingAmount, row) {
+  if (existingAmount === row.amount) return 'principal';
+  if (row.usageAmount > 0 && existingAmount === row.usageAmount) return 'usage';
+  const targets = [row.amount, row.usageAmount].filter((value, index, list) => value > 0 && list.indexOf(value) === index);
+  return targets.some((target) => {
+    const gap = Math.abs(existingAmount - target);
+    return gap > 0 && gap <= Math.max(500, Math.round(target * 0.12));
+  }) ? 'near' : '';
 }
 
-function existingKeyCounts(cardId) {
-  const counts = new Map();
-  transactionRepository.findAll().forEach((tx) => {
-    if (tx.type !== 'expense' || tx.paymentMethod !== 'card' || tx.cardId !== cardId) return;
-    const key = dedupeKey(tx.date, tx.amount, tx.memo || '', cardId);
-    counts.set(key, (counts.get(key) || 0) + 1);
+function inDiscountWindow(amount, row) {
+  if (!(row.usageAmount > 0) || row.usageAmount === row.amount) return false;
+  const low = Math.min(row.amount, row.usageAmount);
+  const high = Math.max(row.amount, row.usageAmount);
+  return amount >= low && amount <= high;
+}
+
+function merchantHits(memo, merchant) {
+  const key = normalizeMerchantKey(merchant);
+  const memoKey = normalizeMerchantKey(memo);
+  if (!key || !memoKey) return false;
+  return memoKey.includes(key) || key.includes(memoKey);
+}
+
+function loadPool(cardId) {
+  const names = new Map(categoryRepository.findAll().map((item) => [item.id, item.name]));
+  return transactionRepository.findAll()
+    .filter((tx) => tx.type === 'expense' && tx.paymentMethod === 'card' && tx.cardId === cardId)
+    .map((tx) => ({
+      id: tx.id,
+      date: tx.date,
+      amount: tx.amount,
+      memo: tx.memo || '',
+      category: names.get(tx.categoryId) || '',
+      used: false,
+    }));
+}
+
+function takeExact(rows, pool, relation, skip) {
+  const edges = [];
+  rows.forEach((row, index) => {
+    if (skip.has(index)) return;
+    pool.forEach((tx) => {
+      if (tx.used || tx.date !== row.date || amountRelation(tx.amount, row) !== relation) return;
+      edges.push({
+        index,
+        tx,
+        named: merchantHits(tx.memo, row.merchant) ? 0 : 1,
+      });
+    });
   });
-  return counts;
+  edges.sort((a, b) => a.named - b.named || a.index - b.index || String(a.tx.id).localeCompare(String(b.tx.id)));
+  edges.forEach((edge) => {
+    if (skip.has(edge.index) || edge.tx.used) return;
+    skip.add(edge.index);
+    edge.tx.used = true;
+  });
+}
+
+function nearGroups(rows, pool, skip) {
+  const groups = [];
+  rows.forEach((row, index) => {
+    if (skip.has(index)) return;
+    const candidates = pool
+      .filter((tx) => !tx.used && tx.date === row.date && amountRelation(tx.amount, row) === 'near')
+      .slice(0, 5);
+    if (candidates.length) groups.push({ index, row, candidates });
+  });
+  return groups;
+}
+
+function parseMatchText(text, groups) {
+  const raw = String(text || '').trim();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return new Map();
+  let data;
+  try {
+    data = JSON.parse(raw.slice(start, end + 1));
+  } catch (_) {
+    return new Map();
+  }
+  const list = data && Array.isArray(data.matches) ? data.matches : [];
+  const byRow = new Map(groups.map((group) => [group.index, group]));
+  const picks = new Map();
+  const usedIds = new Set();
+  list.forEach((item) => {
+    const index = Number(item && item.row);
+    const group = byRow.get(index);
+    const id = item && String(item.id || '');
+    if (!group || picks.has(index) || usedIds.has(id)) return;
+    const tx = group.candidates.find((candidate) => candidate.id === id && !candidate.used);
+    if (!tx) return;
+    picks.set(index, tx);
+    usedIds.add(id);
+  });
+  return picks;
+}
+
+async function callMatchModel(groups) {
+  const key = process.env.DEEPSEEK_API_KEY;
+  if (!key || !groups.length) return { ran: false, picks: new Map() };
+  const payload = {
+    rows: groups.map((group) => ({
+      row: group.index,
+      date: group.row.date,
+      merchant: group.row.merchant,
+      usageAmount: group.row.usageAmount,
+      billedAmount: group.row.amount,
+      candidates: group.candidates.map((tx) => ({
+        id: tx.id,
+        amount: tx.amount,
+        memo: tx.memo,
+        category: tx.category,
+      })),
+    })),
+  };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: MODEL(),
+        temperature: 0,
+        max_tokens: 800,
+        thinking: { type: 'disabled' },
+        reasoning_effort: 'none',
+        messages: [
+          { role: 'system', content: MATCH_PROMPT },
+          { role: 'user', content: JSON.stringify(payload) },
+        ],
+      }),
+    });
+    if (!response.ok) {
+      console.error(`[kb-statement] match model ${response.status}`);
+      return { ran: false, picks: new Map() };
+    }
+    const data = await response.json();
+    const content = data.choices && data.choices[0] && data.choices[0].message
+      ? data.choices[0].message.content
+      : '';
+    const text = typeof content === 'string'
+      ? content
+      : Array.isArray(content) ? content.map((part) => part.text || '').join('') : '';
+    return { ran: true, picks: parseMatchText(text, groups) };
+  } catch (err) {
+    console.error(`[kb-statement] match model ${err.name === 'AbortError' ? 'timeout' : 'failed'}`);
+    return { ran: false, picks: new Map() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function askMatches(groups) {
+  const picks = new Map();
+  let ran = groups.length === 0;
+  for (let offset = 0; offset < groups.length; offset += 20) {
+    const chunk = groups.slice(offset, offset + 20);
+    const result = await callMatchModel(chunk);
+    if (!result.ran) return { ran: false, picks };
+    ran = true;
+    result.picks.forEach((tx, index) => picks.set(index, tx));
+  }
+  return { ran, picks };
+}
+
+function applyWindowFallback(groups, skip) {
+  groups.forEach((group) => {
+    if (skip.has(group.index)) return;
+    const windowed = group.candidates.filter((tx) => !tx.used && inDiscountWindow(tx.amount, group.row));
+    if (windowed.length !== 1) return;
+    skip.add(group.index);
+    windowed[0].used = true;
+  });
+}
+
+async function matchStatementRows(rows, pool) {
+  const skip = new Set();
+  ['principal', 'usage'].forEach((relation) => takeExact(rows, pool, relation, skip));
+  const groups = nearGroups(rows, pool, skip);
+  const asked = await askMatches(groups);
+  if (asked.ran) {
+    asked.picks.forEach((tx, index) => {
+      if (tx.used || skip.has(index)) return;
+      skip.add(index);
+      tx.used = true;
+    });
+    return skip;
+  }
+  applyWindowFallback(groups, skip);
+  return skip;
 }
 
 function memoFor(row) {
@@ -75,19 +272,6 @@ function buildTx(row, cardId, categoryId) {
   return tx;
 }
 
-function isDuplicate(counts, row, cardId, memo) {
-  const amounts = [...new Set([row.amount, row.usageAmount].filter((value) => value > 0))];
-  for (const amount of amounts) {
-    const key = dedupeKey(row.date, amount, memo, cardId);
-    const left = counts.get(key) || 0;
-    if (left > 0) {
-      counts.set(key, left - 1);
-      return true;
-    }
-  }
-  return false;
-}
-
 async function importKbStatement({ buffer, password, cardId }) {
   const card = cardRepository.findById(cardId);
   if (!card) return { ok: false, error: 'invalid' };
@@ -104,20 +288,22 @@ async function importKbStatement({ buffer, password, cardId }) {
 
   if (!rows.length) return { ok: false, error: 'empty' };
 
-  const counts = existingKeyCounts(card.id);
+  const pool = loadPool(card.id);
+  const skip = await matchStatementRows(rows, pool);
   let imported = 0;
   let skipped = 0;
   let month = metaRepository.getAsOf().slice(0, 7);
 
-  for (const row of rows) {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
     const categoryId = guessCategoryId(row.merchant);
     if (!categoryId) return { ok: false, error: 'invalid' };
 
-    const tx = buildTx(row, card.id, categoryId);
-    if (isDuplicate(counts, row, card.id, tx.memo)) {
+    if (skip.has(index)) {
       skipped += 1;
       continue;
     }
+    const tx = buildTx(row, card.id, categoryId);
 
     if (!await transactionService.commitNew(tx)) {
       return { ok: false, error: 'invalid', month: tx.date.slice(0, 7) };
@@ -136,4 +322,9 @@ async function importKbStatement({ buffer, password, cardId }) {
   };
 }
 
-module.exports = { importKbStatement, guessCategoryId, dedupeKey };
+module.exports = {
+  importKbStatement,
+  guessCategoryId,
+  amountRelation,
+  matchStatementRows,
+};
