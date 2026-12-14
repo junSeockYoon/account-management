@@ -1,8 +1,8 @@
 <% const showCompactForm = typeof compact !== 'undefined' && compact; %>
-<section class="apple-card mt-4 p-6">
+<section class="apple-card mt-4 p-6" aria-label="카드 한도">
   <div class="flex items-start justify-between gap-3">
     <div>
-      <h2 class="text-[20px] font-bold tracking-tight">카드</h2>
+      <h2 class="text-[20px] font-bold tracking-tight">이번 기간 카드</h2>
       <p class="apple-muted mt-1 text-[13px]"><%= budget.rangeLabel %> · <%= budget.billLabel %></p>
     </div>
     <% if (budget.set) { %>
@@ -12,60 +12,58 @@
     <% } %>
   </div>
 
-  <dl class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-    <div>
-      <dt class="apple-muted text-[12px]">이번에 낼 금액</dt>
-      <dd class="mt-1 text-[20px] font-bold tracking-tight tabular-nums"><%= budget.dueText %></dd>
-    </div>
-    <div>
-      <dt class="apple-muted text-[12px]">다음 청구에 쌓임</dt>
-      <dd class="mt-1 text-[20px] font-bold tracking-tight tabular-nums"><%= budget.nextText %></dd>
-    </div>
-    <div>
-      <dt class="apple-muted text-[12px]">합계</dt>
-      <dd class="mt-1 text-[20px] font-bold tracking-tight tabular-nums"><%= budget.spentText %></dd>
-    </div>
-  </dl>
-
   <% if (budget.set) { %>
-    <div class="mt-5 flex items-end justify-between gap-3">
-      <p class="text-[24px] font-bold tracking-tight tabular-nums"><%= budget.spentText %><span class="apple-muted text-[14px] font-medium"> / <%= budget.limitText %></span></p>
+    <p class="apple-muted mt-5 text-[13px]">이번 기간 사용</p>
+    <div class="mt-1 flex items-end justify-between gap-3">
+      <p class="text-[28px] font-bold leading-tight tracking-tight tabular-nums"><%= budget.usageText %><span class="apple-muted text-[15px] font-medium"> / <%= budget.limitText %></span></p>
       <p class="apple-muted text-[12px] tabular-nums"><%= budget.percentText %></p>
     </div>
     <div class="apple-progress mt-3 h-2" aria-hidden="true">
       <div class="h-full <%= budget.over ? 'bg-[var(--apple-red)]' : 'bg-[var(--apple-blue)]' %>" style="width: <%= budget.bar %>%"></div>
     </div>
   <% } else { %>
-    <p class="apple-muted mt-4 text-[14px]">한도를 정하면 합계와 비교합니다.</p>
+    <p class="mt-5 text-[22px] font-bold tracking-tight tabular-nums"><%= budget.usageText %></p>
+    <p class="apple-muted mt-2 text-[14px]">한도를 정하면 이번 기간 사용액과 비교합니다.</p>
   <% } %>
+
+  <div class="mt-5 grid grid-cols-2 gap-3 border-t apple-hairline pt-4">
+    <div>
+      <p class="apple-muted text-[12px]">이번에 낼 금액</p>
+      <p class="mt-1 text-[17px] font-semibold tracking-tight tabular-nums"><%= budget.dueText %></p>
+    </div>
+    <div>
+      <p class="apple-muted text-[12px]">다음 청구에 쌓임</p>
+      <p class="mt-1 text-[17px] font-semibold tracking-tight tabular-nums"><%= budget.nextText %></p>
+    </div>
+  </div>
 
   <% if (showCompactForm) { %>
     <details class="mt-4 border-t apple-hairline pt-4">
       <summary class="apple-press cursor-pointer list-none text-[15px] font-semibold text-[var(--apple-blue)] [&::-webkit-details-marker]:hidden">한도 바꾸기</summary>
-      <p class="mt-2 text-[12px] leading-5 text-[#8B95A1]">이번에 낼 금액은 카드에 적어 둔 미결제입니다. 다음 청구에 쌓임은 이 기간에 체크하지 않은 카드 지출입니다. 기간 카드 결제 전체는 <%= budget.usageText %>입니다.</p>
+      <p class="apple-muted mt-2 text-[12px] leading-5">한도는 이번 기간 카드 결제 합과 비교합니다. 이번에 낼 금액은 카드에 적어 둔 미결제이고, 다음 청구에 쌓임은 아직 미결제에 넣지 않은 지출입니다.</p>
       <form method="post" action="/card-limit" class="mt-4 flex flex-wrap items-end gap-2" autocomplete="off">
         <input type="hidden" name="next" value="<%= next %>">
-        <label class="text-[13px] font-medium text-[#4E5968]" for="card-limit-<%= next %>">한도
-          <input id="card-limit-<%= next %>" name="amount" inputmode="numeric" value="<%= budget.input %>" placeholder="500000" class="mt-1 block w-36 rounded-xl border border-[#E5E8EB] px-3 py-2 text-[15px] font-normal tabular-nums outline-none focus:border-[#3182F6]">
+        <label class="text-[13px] font-medium text-[var(--apple-secondary)]" for="card-limit-<%= next %>">한도
+          <input id="card-limit-<%= next %>" name="amount" inputmode="numeric" value="<%= budget.input %>" placeholder="500000" class="mt-1 block w-36 rounded-[12px] border border-[var(--apple-separator)] bg-[var(--apple-bg)] px-3 py-2 text-[15px] font-normal tabular-nums outline-none">
         </label>
-        <label class="text-[13px] font-medium text-[#4E5968]" for="card-cycle-<%= next %>">기준일
-          <input id="card-cycle-<%= next %>" name="cycleDay" inputmode="numeric" value="<%= budget.cycleInput %>" placeholder="1" class="mt-1 block w-20 rounded-xl border border-[#E5E8EB] px-3 py-2 text-[15px] font-normal tabular-nums outline-none focus:border-[#3182F6]">
+        <label class="text-[13px] font-medium text-[var(--apple-secondary)]" for="card-cycle-<%= next %>">기준일
+          <input id="card-cycle-<%= next %>" name="cycleDay" inputmode="numeric" value="<%= budget.cycleInput %>" placeholder="1" class="mt-1 block w-20 rounded-[12px] border border-[var(--apple-separator)] bg-[var(--apple-bg)] px-3 py-2 text-[15px] font-normal tabular-nums outline-none">
         </label>
-        <button type="submit" class="rounded-full bg-[#3182F6] px-4 py-2 text-[14px] font-semibold text-white">저장</button>
+        <button type="submit" class="apple-btn-primary px-4 py-2 text-[14px]">저장</button>
       </form>
     </details>
   <% } else { %>
-    <p class="mt-3 text-[12px] leading-5 text-[#8B95A1]">이번에 낼 금액은 카드에 적어 둔 미결제입니다. 다음 청구에 쌓임은 이 기간에 체크하지 않은 카드 지출이고, 기간 카드 결제 전체는 <%= budget.usageText %>입니다.</p>
+    <p class="apple-muted mt-4 text-[12px] leading-5">한도는 이번 기간 카드 결제 합과 비교합니다. 이번에 낼 금액은 카드에 적어 둔 미결제이고, 다음 청구에 쌓임은 아직 미결제에 넣지 않은 지출입니다.</p>
     <form method="post" action="/card-limit" class="mt-4 flex flex-wrap items-end gap-2" autocomplete="off">
       <input type="hidden" name="next" value="<%= next %>">
-      <label class="text-[13px] font-medium text-[#4E5968]" for="card-limit-<%= next %>">한도
-        <input id="card-limit-<%= next %>" name="amount" inputmode="numeric" value="<%= budget.input %>" placeholder="500000" class="mt-1 block w-36 rounded-xl border border-[#E5E8EB] px-3 py-2 text-[15px] font-normal tabular-nums outline-none focus:border-[#3182F6]">
+      <label class="text-[13px] font-medium text-[var(--apple-secondary)]" for="card-limit-<%= next %>">한도
+        <input id="card-limit-<%= next %>" name="amount" inputmode="numeric" value="<%= budget.input %>" placeholder="500000" class="mt-1 block w-36 rounded-[12px] border border-[var(--apple-separator)] bg-[var(--apple-bg)] px-3 py-2 text-[15px] font-normal tabular-nums outline-none">
       </label>
-      <label class="text-[13px] font-medium text-[#4E5968]" for="card-cycle-<%= next %>">기준일
-        <input id="card-cycle-<%= next %>" name="cycleDay" inputmode="numeric" value="<%= budget.cycleInput %>" placeholder="1" class="mt-1 block w-20 rounded-xl border border-[#E5E8EB] px-3 py-2 text-[15px] font-normal tabular-nums outline-none focus:border-[#3182F6]">
+      <label class="text-[13px] font-medium text-[var(--apple-secondary)]" for="card-cycle-<%= next %>">기준일
+        <input id="card-cycle-<%= next %>" name="cycleDay" inputmode="numeric" value="<%= budget.cycleInput %>" placeholder="1" class="mt-1 block w-20 rounded-[12px] border border-[var(--apple-separator)] bg-[var(--apple-bg)] px-3 py-2 text-[15px] font-normal tabular-nums outline-none">
       </label>
-      <button type="submit" class="rounded-full bg-[#3182F6] px-4 py-2 text-[14px] font-semibold text-white">저장</button>
+      <button type="submit" class="apple-btn-primary px-4 py-2 text-[14px]">저장</button>
     </form>
-    <p class="mt-2 text-[12px] text-[#8B95A1]">칸을 비우고 저장하면 한도가 지워집니다.</p>
+    <p class="apple-muted mt-2 text-[12px]">칸을 비우고 저장하면 한도가 지워집니다.</p>
   <% } %>
 </section>

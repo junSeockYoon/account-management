@@ -87,14 +87,16 @@ function unpaidTotal(cards) {
 
 function present(transactions, asOf, limit, cycleDay, cards) {
   const { start, end } = period(asOf, cycleDay);
+  // 한도는 '이번에 낼 금액'이 아니라 이번 청구 구간의 카드 사용액과 비교한다.
   const usage = spentOnCards(transactions, start, asOf);
   const later = spentOnCards(transactions, start, asOf, { openOnly: true });
   const unpaid = unpaidTotal(cards);
-  const spent = unpaid + later;
+  const billTotal = unpaid + later;
   const base = {
-    spent,
-    spentText: formatKRW(spent),
+    usage,
     usageText: formatKRW(usage),
+    spent: billTotal,
+    spentText: formatKRW(billTotal),
     laterText: formatKRW(later),
     unpaidText: formatKRW(unpaid),
     dueText: formatKRW(unpaid),
@@ -107,8 +109,8 @@ function present(transactions, asOf, limit, cycleDay, cards) {
   if (!(limit > 0)) {
     return { ...base, set: false, over: false, bar: 0 };
   }
-  const remaining = limit - spent;
-  const percent = Math.round((spent / limit) * 1000) / 10;
+  const remaining = limit - usage;
+  const percent = Math.round((usage / limit) * 1000) / 10;
   return {
     ...base,
     set: true,
