@@ -1,36 +1,35 @@
 <style>
   #challenge-dialog { margin: auto; }
-  #challenge-dialog::backdrop { background: rgba(25, 31, 40, 0.45); }
 </style>
 
 <% if (challenge.active) { %>
-  <section class="rounded-[20px] border border-[#E5E8EB] bg-white p-6" aria-label="이번 주 챌린지">
+  <section class="apple-card p-6" aria-label="이번 주 챌린지">
     <div class="flex items-start justify-between gap-3">
       <div>
-        <p class="text-[13px] font-medium text-[#6B7684]">이번 주 지킬 소비</p>
-        <h2 class="mt-1 text-[17px] font-bold"><%= challenge.active.name %></h2>
-        <p class="mt-1 text-[13px] text-[#8B95A1]"><%= challenge.active.rangeLabel %></p>
+        <p class="apple-muted text-[13px] font-medium">이번 주 지킬 소비</p>
+        <h2 class="mt-1 text-[20px] font-bold tracking-tight"><%= challenge.active.name %></h2>
+        <p class="apple-muted mt-1 text-[13px]"><%= challenge.active.rangeLabel %></p>
       </div>
-      <p class="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold <%= challenge.active.over ? 'bg-[#FFF1F1] text-[#F04452]' : 'bg-[#E8F3FF] text-[#3182F6]' %>">
+      <p class="apple-chip shrink-0 px-3 py-1 text-[13px] font-semibold <%= challenge.active.over ? 'bg-[rgba(255,59,48,0.12)] text-[var(--apple-red)]' : 'bg-[var(--apple-blue-soft)] text-[var(--apple-blue)]' %>">
         <% if (challenge.active.over) { %>넘김<% } else if (challenge.active.met) { %>한도만큼<% } else { %>진행 중<% } %>
       </p>
     </div>
-    <p class="mt-5 text-[28px] font-bold leading-tight tabular-nums"><%= challenge.active.spentText %><span class="text-[15px] font-medium text-[#8B95A1]"> / <%= challenge.active.limitText %></span></p>
-    <p class="mt-2 text-[14px] font-semibold tabular-nums <%= challenge.active.over ? 'text-[#F04452]' : 'text-[#4E5968]' %>">
+    <p class="mt-5 text-[34px] font-bold leading-tight tracking-tight tabular-nums"><%= challenge.active.spentText %><span class="apple-muted text-[15px] font-medium"> / <%= challenge.active.limitText %></span></p>
+    <p class="mt-2 text-[15px] font-semibold tabular-nums <%= challenge.active.over ? 'text-[var(--apple-red)]' : 'text-[var(--apple-label)]' %>">
       <% if (challenge.active.over) { %>한도를 <%= challenge.active.remainingText %> 넘겼습니다<% } else if (challenge.active.met) { %>한도만큼 썼습니다<% } else { %>남음 <%= challenge.active.remainingText %><% } %>
     </p>
-    <div class="mt-4 h-2.5 overflow-hidden rounded-full bg-[#F2F4F6]" aria-hidden="true">
-      <div class="h-full rounded-full <%= challenge.active.over ? 'bg-[#F04452]' : 'bg-[#3182F6]' %>" style="width: <%= challenge.active.bar %>%"></div>
+    <div class="apple-progress mt-4 h-2" aria-hidden="true">
+      <div class="h-full <%= challenge.active.over ? 'bg-[var(--apple-red)]' : 'bg-[var(--apple-blue)]' %>" style="width: <%= challenge.active.bar %>%"></div>
     </div>
   </section>
 <% } else if (challenge.prompt) { %>
-  <div class="flex items-center justify-between gap-3 rounded-[20px] border border-[#E5E8EB] bg-white px-5 py-5">
+  <div class="apple-card flex items-center justify-between gap-3 px-5 py-5">
     <div>
-      <p class="text-[13px] font-medium text-[#6B7684]">이번 주 지킬 소비</p>
-      <p class="mt-1 text-[16px] font-bold">아직 정하지 않았습니다</p>
-      <p class="mt-1 text-[13px] text-[#8B95A1]"><%= challenge.prompt.rangeLabel %></p>
+      <p class="apple-muted text-[13px] font-medium">이번 주 지킬 소비</p>
+      <p class="mt-1 text-[17px] font-bold tracking-tight">아직 정하지 않았습니다</p>
+      <p class="apple-muted mt-1 text-[13px]"><%= challenge.prompt.rangeLabel %></p>
     </div>
-    <button type="button" class="shrink-0 rounded-full bg-[#3182F6] px-4 py-2.5 text-[14px] font-semibold text-white" data-open-challenge>정하기</button>
+    <button type="button" class="apple-btn-primary shrink-0 px-4 py-2.5 text-[15px]" data-open-challenge>정하기</button>
   </div>
   <dialog id="challenge-dialog" data-open="1" class="w-[min(calc(100%-2rem),440px)] rounded-[20px] border-0 p-0 shadow-xl">
     <form method="dialog" class="flex items-center justify-between border-b border-[#F2F4F6] px-5 py-4">

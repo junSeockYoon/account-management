@@ -1,0 +1,206 @@
+/* Apple-inspired shell: materials, type, press feedback, reduced motion.
+   Grounded in apple-design skill (WWDC fluid interfaces → web). */
+
+:root {
+  --apple-bg: #f2f2f7;
+  --apple-surface: rgba(255, 255, 255, 0.72);
+  --apple-surface-solid: #ffffff;
+  --apple-label: #1c1c1e;
+  --apple-secondary: #8e8e93;
+  --apple-tertiary: #aeaeb2;
+  --apple-separator: rgba(60, 60, 67, 0.12);
+  --apple-fill: rgba(120, 120, 128, 0.12);
+  --apple-blue: #007aff;
+  --apple-blue-soft: rgba(0, 122, 255, 0.12);
+  --apple-green: #34c759;
+  --apple-red: #ff3b30;
+  --apple-orange: #ff9500;
+  --apple-radius: 16px;
+  --apple-radius-lg: 22px;
+  --apple-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --apple-blur: blur(20px) saturate(180%);
+  color-scheme: light;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--apple-bg) !important;
+  color: var(--apple-label) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Apple SD Gothic Neo", "Pretendard", "Segoe UI", sans-serif !important;
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
+  line-height: 1.47;
+}
+
+h1, h2, .apple-display {
+  letter-spacing: -0.022em;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Translucent chrome */
+.apple-chrome {
+  background: var(--apple-surface);
+  backdrop-filter: var(--apple-blur);
+  -webkit-backdrop-filter: var(--apple-blur);
+}
+
+.apple-sidebar {
+  background: rgba(242, 242, 247, 0.86);
+  backdrop-filter: var(--apple-blur);
+  -webkit-backdrop-filter: var(--apple-blur);
+  border-right: 1px solid var(--apple-separator);
+}
+
+.apple-card {
+  background: var(--apple-surface-solid);
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-lg);
+  box-shadow: var(--apple-shadow);
+}
+
+.apple-hairline {
+  border-color: var(--apple-separator) !important;
+}
+
+.apple-nav-item {
+  color: var(--apple-label);
+  transition: background-color 120ms ease-out, color 120ms ease-out, transform 100ms ease-out;
+}
+
+.apple-nav-item:active {
+  transform: scale(0.97);
+}
+
+.apple-nav-item[aria-current="page"],
+.apple-nav-item.is-active {
+  background: var(--apple-blue-soft);
+  color: var(--apple-blue);
+}
+
+.apple-press {
+  transition: transform 100ms ease-out, opacity 100ms ease-out, background-color 120ms ease-out;
+  touch-action: manipulation;
+}
+
+.apple-press:active {
+  transform: scale(0.97);
+}
+
+.apple-btn-primary {
+  background: var(--apple-blue);
+  color: #fff;
+  border-radius: 980px;
+  font-weight: 600;
+  transition: transform 100ms ease-out, opacity 100ms ease-out, filter 120ms ease-out;
+}
+
+.apple-btn-primary:active {
+  transform: scale(0.97);
+  filter: brightness(0.94);
+}
+
+.apple-chip {
+  border-radius: 980px;
+  background: var(--apple-fill);
+  color: var(--apple-label);
+}
+
+.apple-progress {
+  background: var(--apple-fill);
+  border-radius: 980px;
+  overflow: hidden;
+}
+
+.apple-progress > div {
+  border-radius: inherit;
+  transition: width 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.apple-muted {
+  color: var(--apple-secondary) !important;
+}
+
+.apple-link {
+  color: var(--apple-blue) !important;
+}
+
+/* Soften common Toss-era borders/backgrounds under Apple shell */
+main .rounded-\[20px\].border.border-\[\#E5E8EB\].bg-white,
+main .rounded-\[20px\].border.border-\[\#E5E8EB\] {
+  border-color: transparent !important;
+  box-shadow: var(--apple-shadow);
+  border-radius: var(--apple-radius-lg) !important;
+}
+
+dialog {
+  border-radius: var(--apple-radius-lg) !important;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.18);
+  border: 0;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+input, select, textarea, button {
+  font: inherit;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--apple-blue) !important;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.18);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .apple-chrome,
+  .apple-sidebar {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  dialog::backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-press,
+  .apple-nav-item,
+  .apple-btn-primary,
+  .apple-progress > div {
+    transition: none !important;
+  }
+  .apple-press:active,
+  .apple-nav-item:active,
+  .apple-btn-primary:active {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .apple-card,
+  main .rounded-\[20px\].border {
+    border: 1px solid #000 !important;
+    box-shadow: none !important;
+  }
+  .apple-chrome,
+  .apple-sidebar {
+    background: #fff;
+    border-color: #000;
+  }
+}

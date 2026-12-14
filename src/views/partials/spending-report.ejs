@@ -1,34 +1,34 @@
 <% const tone = spendingReport.status === 'caution'
-  ? 'bg-[#FFF1F1] text-[#F04452]'
+  ? 'bg-[rgba(255,59,48,0.12)] text-[var(--apple-red)]'
   : spendingReport.status === 'room'
-    ? 'bg-[#E8F8F3] text-[#087F5B]'
-    : 'bg-[#F2F4F6] text-[#4E5968]'; %>
+    ? 'bg-[rgba(52,199,89,0.14)] text-[var(--apple-green)]'
+    : 'apple-chip'; %>
 <% const deltaClass = typeof dashboard !== 'undefined' && dashboard.expenseDelta
   ? (dashboard.expenseDelta.direction === 'up'
-    ? 'text-[#F04452]'
+    ? 'text-[var(--apple-red)]'
     : dashboard.expenseDelta.direction === 'down'
-      ? 'text-[#3182F6]'
-      : 'text-[#4E5968]')
-  : 'text-[#4E5968]'; %>
-<section class="mt-4 rounded-[20px] border border-[#E5E8EB] bg-white p-6" aria-label="이번 달 소비">
+    ? 'text-[var(--apple-blue)]'
+      : 'apple-muted')
+  : 'apple-muted'; %>
+<section class="apple-card mt-4 p-6" aria-label="이번 달 소비">
   <div class="flex items-start justify-between gap-3">
     <div>
-      <h2 class="text-[17px] font-bold">이번 달 소비</h2>
-      <p class="mt-1 text-[13px] leading-5 text-[#8B95A1]">변동비 속도 기준 · <%= spendingReport.daysElapsed %>일 / <%= spendingReport.daysInMonth %>일</p>
+      <h2 class="text-[20px] font-bold tracking-tight">이번 달 소비</h2>
+      <p class="apple-muted mt-1 text-[13px] leading-5">변동비 속도 기준 · <%= spendingReport.daysElapsed %>일 / <%= spendingReport.daysInMonth %>일</p>
     </div>
-    <p class="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold <%= tone %>"><%= spendingReport.statusLabel %></p>
+    <p class="apple-chip shrink-0 px-3 py-1 text-[13px] font-semibold <%= tone %>"><%= spendingReport.statusLabel %></p>
   </div>
 
-  <p class="mt-5 text-[13px] text-[#6B7684]">이 속도면 이번 달 변동비</p>
-  <p class="mt-1 text-[28px] font-bold leading-tight tabular-nums"><%= spendingReport.projectedText %></p>
-  <p class="mt-2 text-[13px] leading-5 text-[#8B95A1]">
+  <p class="apple-muted mt-5 text-[13px]">이 속도면 이번 달 변동비</p>
+  <p class="mt-1 text-[34px] font-bold leading-tight tracking-tight tabular-nums"><%= spendingReport.projectedText %></p>
+  <p class="apple-muted mt-2 text-[13px] leading-5">
     지금까지 <%= spendingReport.spentText %> · <%= spendingReport.compareText %>
     <% if (typeof dashboard !== 'undefined' && dashboard.expenseDelta) { %>
       <br><span class="<%= deltaClass %>">입력 거래 전월 대비 <%= dashboard.expenseDelta.text %></span>
     <% } %>
   </p>
 
-  <div class="mt-5 border-t border-[#F2F4F6] pt-5">
+  <div class="mt-5 border-t apple-hairline pt-5">
     <% if (spendingReport.habit) { %>
       <p class="text-[15px] leading-6">
         <span class="mr-2 inline-block h-2.5 w-2.5 rounded-full" style="background: <%= spendingReport.habit.color %>"></span>

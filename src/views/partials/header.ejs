@@ -1,16 +1,16 @@
-<header class="sticky top-0 z-20 border-b border-[#E5E8EB] bg-white/90 backdrop-blur">
-  <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-4 md:px-8">
+<header class="apple-chrome sticky top-0 z-20 border-b apple-hairline">
+  <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-3.5 md:px-8">
     <div class="min-w-0">
-      <p class="text-[13px] text-[#8B95A1] md:hidden"><%= profile.name %>님</p>
-      <h1 class="truncate text-[22px] font-bold leading-tight"><%= pageTitle %></h1>
+      <p class="apple-muted text-[13px] md:hidden"><%= profile.name %>님</p>
+      <h1 class="truncate text-[22px] font-bold leading-tight tracking-tight"><%= pageTitle %></h1>
     </div>
     <div class="flex shrink-0 items-center gap-4">
-      <p class="text-right text-[13px] leading-5 text-[#6B7684]">
-        <span class="block text-[12px] text-[#8B95A1]">기준일</span>
-        <span class="font-medium text-[#4E5968]"><%= asOfLabel %></span>
+      <p class="text-right text-[13px] leading-5">
+        <span class="apple-muted block text-[12px]">기준일</span>
+        <span class="font-semibold text-[var(--apple-label)]"><%= asOfLabel %></span>
       </p>
       <form method="post" action="/logout" class="md:hidden">
-        <button type="submit" class="text-[13px] font-medium text-[#4E5968]">로그아웃</button>
+        <button type="submit" class="apple-press text-[13px] font-semibold text-[var(--apple-blue)]">로그아웃</button>
       </form>
     </div>
   </div>
