@@ -20,6 +20,7 @@ const NOTICES = {
   deleted: '삭제했습니다.',
   recurring: '매달 고정 지출을 저장했습니다.',
   'recurring-deleted': '고정 지출을 지웠습니다. 이미 만든 거래는 남습니다.',
+  imported: '명세서에서 가져왔습니다.',
 };
 
 const ERRORS = {
@@ -30,6 +31,10 @@ const ERRORS = {
   installment: '할부를 저장하지 못했습니다. Supabase에서 installments.sql을 실행해 주세요.',
   'recur-invalid': '금액, 날짜, 카테고리, 결제 수단을 다시 확인해 주세요.',
   'recur-write': '고정 지출을 저장하지 못했습니다. Supabase에서 recurring.sql을 실행해 주세요.',
+  password: '명세서 비밀번호가 올바르지 않습니다.',
+  file: '명세서 PDF 파일을 선택해 주세요.',
+  parse: '명세서에서 이용내역을 읽지 못했습니다. KB국민카드 PDF인지 확인해 주세요.',
+  empty: '가져올 이용내역이 없습니다.',
 };
 
 const TYPE_LABELS = { income: '수입', expense: '지출', transfer: '이체' };

@@ -30,6 +30,7 @@ router.post('/card-limit', guard(analyticsController.saveCardLimit));
 router.get('/transactions/new', guard(transactionController.entry));
 router.get('/transactions', guard(transactionController.show));
 router.post('/transactions', guard(transactionController.create));
+router.post('/transactions/import-statement', guard(transactionController.importStatement));
 router.post('/recurring', guard(recurringController.create));
 router.post('/recurring/:id/delete', guard(recurringController.remove));
 router.post('/transactions/:id/statement', guard(transactionController.setStatement));

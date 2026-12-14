@@ -1,4 +1,19 @@
+const multer = require('multer');
 const transactionService = require('../services/transactionService');
+const statementImport = require('../services/statementImport');
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, done) {
+    const name = String(file.originalname || '').toLowerCase();
+    if (file.mimetype === 'application/pdf' || name.endsWith('.pdf')) {
+      done(null, true);
+      return;
+    }
+    done(new Error('file'));
+  },
+});
 
 function redirectTo(res, result) {
   const params = new URLSearchParams();
@@ -46,4 +61,23 @@ async function setStatement(req, res) {
   redirectTo(res, await transactionService.setStatement(req.params.id, req.body));
 }
 
-module.exports = { show, entry, create, update, remove, setStatement };
+function importStatement(req, res) {
+  upload.single('statement')(req, res, async (err) => {
+    if (err) {
+      redirectEntry(res, { ok: false, error: 'file' });
+      return;
+    }
+    try {
+      const result = await statementImport.importKbStatement({
+        buffer: req.file && req.file.buffer,
+        password: req.body && req.body.password,
+        cardId: req.body && req.body.cardId,
+      });
+      redirectEntry(res, result);
+    } catch (error) {
+      redirectEntry(res, { ok: false, error: 'parse' });
+    }
+  });
+}
+
+module.exports = { show, entry, create, update, remove, setStatement, importStatement };
