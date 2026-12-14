@@ -1,7 +1,12 @@
+const path = require('path');
+const { pathToFileURL } = require('url');
+
 const DATE_RE = /^(\d{2})\.(\d{2})\.(\d{2})$/;
 const MONEY_RE = /^-?\d{1,3}(,\d{3})*$/;
 const INSTALLMENT_RE = /^(\d{1,2})\/(\d{1,2})$/;
 const Y_TOLERANCE = 1.5;
+
+let pdfjsModulePromise;
 
 function parseMoney(text) {
   const raw = String(text || '').replace(/,/g, '').trim();
@@ -130,25 +135,70 @@ function extractItems(content) {
     }));
 }
 
-async function loadPdf(buffer, password) {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+function fail(code, cause) {
+  const error = new Error(code.toLowerCase());
+  error.code = code;
+  if (cause) error.cause = cause;
+  return error;
+}
+
+async function loadPdfjs() {
+  if (!pdfjsModulePromise) {
+    pdfjsModulePromise = (async () => {
+      const pdfPath = require.resolve('pdfjs-dist/legacy/build/pdf.mjs');
+      const pdfjs = await import(pathToFileURL(pdfPath).href);
+      try {
+        const workerPath = require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
+        pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+      } catch (_) {
+        // Worker optional in Node; fake worker may be used instead.
+      }
+      return pdfjs;
+    })();
+  }
+  return pdfjsModulePromise;
+}
+
+function standardFontDataUrl() {
   try {
-    return await pdfjs.getDocument({
+    const pdfPath = require.resolve('pdfjs-dist/legacy/build/pdf.mjs');
+    const root = path.dirname(path.dirname(path.dirname(pdfPath)));
+    return pathToFileURL(path.join(root, 'standard_fonts') + path.sep).href;
+  } catch (_) {
+    return undefined;
+  }
+}
+
+async function loadPdf(buffer, password) {
+  let pdfjs;
+  try {
+    pdfjs = await loadPdfjs();
+  } catch (err) {
+    console.error('[kb-statement] pdfjs load failed', err);
+    throw fail('PARSE', err);
+  }
+
+  try {
+    const options = {
       data: new Uint8Array(buffer),
-      password: String(password || ''),
+      password: String(password || '').trim(),
       useSystemFonts: true,
       isEvalSupported: false,
-    }).promise;
+      useWorkerFetch: false,
+      isOffscreenCanvasSupported: false,
+      disableFontFace: true,
+    };
+    const fonts = standardFontDataUrl();
+    if (fonts) options.standardFontDataUrl = fonts;
+
+    return await pdfjs.getDocument(options).promise;
   } catch (err) {
-    const name = err && (err.name || err.message || '');
-    if (/PasswordException|password/i.test(String(name))) {
-      const error = new Error('password');
-      error.code = 'PASSWORD';
-      throw error;
+    const name = String((err && (err.name || err.message)) || '');
+    if (/PasswordException|NeedPassword|IncorrectPassword|password/i.test(name)) {
+      throw fail('PASSWORD', err);
     }
-    const error = new Error('parse');
-    error.code = 'PARSE';
-    throw error;
+    console.error('[kb-statement] pdf open failed', err);
+    throw fail('PARSE', err);
   }
 }
 

@@ -64,6 +64,7 @@ async function setStatement(req, res) {
 function importStatement(req, res) {
   upload.single('statement')(req, res, async (err) => {
     if (err) {
+      console.error('[kb-statement] upload failed', err);
       redirectEntry(res, { ok: false, error: 'file' });
       return;
     }
@@ -75,7 +76,9 @@ function importStatement(req, res) {
       });
       redirectEntry(res, result);
     } catch (error) {
-      redirectEntry(res, { ok: false, error: 'parse' });
+      console.error('[kb-statement] import failed', error);
+      const code = error && error.code === 'PASSWORD' ? 'password' : 'parse';
+      redirectEntry(res, { ok: false, error: code });
     }
   });
 }
