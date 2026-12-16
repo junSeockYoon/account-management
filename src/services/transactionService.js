@@ -29,6 +29,7 @@ const ERRORS = {
   nouser: 'Supabase에 가입한 사용자가 없어 저장할 수 없습니다.',
   statement: '미결제 포함 여부를 저장하지 못했습니다. Supabase에서 card-statement.sql을 실행해 주세요.',
   installment: '할부를 저장하지 못했습니다. Supabase에서 installments.sql을 실행해 주세요.',
+  cardpay: '카드값 이체를 저장하지 못했습니다. Supabase에서 card-payment.sql을 실행해 주세요.',
   'recur-invalid': '금액, 날짜, 카테고리, 결제 수단을 다시 확인해 주세요.',
   'recur-write': '고정 지출을 저장하지 못했습니다. Supabase에서 recurring.sql을 실행해 주세요.',
   password: '명세서 비밀번호가 올바르지 않습니다.',
@@ -54,6 +55,10 @@ function accountLabel(account) {
 }
 
 function targetLabel(tx, index) {
+  if (tx.toAssetType === 'card') {
+    const card = index.cards.get(tx.toAssetId);
+    return card ? `${card.issuer} ${card.name} 카드값` : '카드 없음';
+  }
   if (tx.toAssetType === 'savings') {
     const item = index.savings.get(tx.toAssetId);
     return item ? `${item.bankName} ${item.productName}` : '적금 없음';
@@ -216,6 +221,8 @@ function parseTarget(value) {
   const [type, id] = String(value || '').split(':');
   if (type === 'account' && accountRepository.findById(id)) return { type, id };
   if (type === 'savings' && savingsRepository.findById(id)) return { type, id };
+  const card = type === 'card' ? cardRepository.findById(id) : null;
+  if (card && card.type === 'credit') return { type, id };
   return null;
 }
 
@@ -329,7 +336,14 @@ function apply(tx, sign) {
     return true;
   }
   const source = accountRepository.findById(tx.accountId);
-  if (!source || source.id === tx.toAssetId) return false;
+  if (!source || (tx.toAssetType !== 'card' && source.id === tx.toAssetId)) return false;
+  if (tx.toAssetType === 'card') {
+    const card = cardRepository.findById(tx.toAssetId);
+    if (!card || card.type !== 'credit') return false;
+    source.balance -= amount;
+    card.unpaidAmount = Math.max(0, (Number(card.unpaidAmount) || 0) - amount);
+    return true;
+  }
   if (tx.toAssetType === 'savings') {
     const target = savingsRepository.findById(tx.toAssetId);
     if (!target) return false;
@@ -395,6 +409,12 @@ function formChoices(index) {
         value: `savings:${item.id}`,
         label: `${item.bankName} ${item.productName}`,
       })),
+      ...cardRepository.findAll()
+        .filter((item) => item.type === 'credit')
+        .map((item) => ({
+          value: `card:${item.id}`,
+          label: `카드값 · ${item.issuer} ${item.name}`,
+        })),
     ],
     recurring: recurringRepository.findAll()
       .map((item) => presentRecurring(item, index))
@@ -630,6 +650,10 @@ async function saveEffects(tx) {
     const target = accountRepository.findById(tx.toAssetId);
     if (target) jobs.push(accountRepository.save(target));
   }
+  if (tx.toAssetType === 'card') {
+    const card = cardRepository.findById(tx.toAssetId);
+    if (card) jobs.push(cardRepository.save(card));
+  }
   await Promise.all(jobs);
 }
 
@@ -694,6 +718,9 @@ async function create(body) {
       return { ok: false, error: 'installment', month: parsed.date.slice(0, 7) };
     }
     const failed = writeFailure(err);
+    if (failed && parsed.toAssetType === 'card') {
+      return { ok: false, error: 'cardpay', month: parsed.date.slice(0, 7) };
+    }
     if (failed) return { ...failed, month: parsed.date.slice(0, 7) };
     throw err;
   }
@@ -730,6 +757,9 @@ async function update(id, body) {
     await saveEffects(tx);
   } catch (err) {
     const failed = writeFailure(err);
+    if (failed && (tx.toAssetType === 'card' || previous.toAssetType === 'card')) {
+      return { ok: false, error: 'cardpay', month: tx.date.slice(0, 7) };
+    }
     if (failed) return { ...failed, month: tx.date.slice(0, 7) };
     throw err;
   }

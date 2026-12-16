@@ -58,6 +58,13 @@ function txType(tx) {
 }
 
 function accountName(tx, accountMap, cardMap) {
+  if (tx.toAssetType === 'card') {
+    const card = cardMap.get(tx.toAssetId);
+    const account = accountMap.get(tx.accountId);
+    const from = account ? `${account.bankName} ${account.name}` : '';
+    const to = card ? `${card.issuer} ${card.name} 카드값` : '카드값';
+    return from ? `${from} → ${to}` : to;
+  }
   if (tx.paymentMethod === 'card') {
     const card = cardMap.get(tx.cardId);
     return card ? `${card.issuer} ${card.name}` : '카드';

@@ -170,6 +170,15 @@ create table public.transactions (
         or (to_account_id is null and to_savings_id is not null)
       )
     )
+    or (
+      type = 'transfer'
+      and expense_class is null
+      and payment_method = 'account'
+      and account_id is not null
+      and card_id is not null
+      and to_account_id is null
+      and to_savings_id is null
+    )
   ),
   foreign key (user_id, card_id) references public.cards (user_id, id) on delete restrict,
   foreign key (user_id, account_id) references public.accounts (user_id, id) on delete restrict,

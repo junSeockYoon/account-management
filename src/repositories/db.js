@@ -160,17 +160,18 @@ const tables = {
   },
   transactions: {
     fromRow(row) {
-      const toAssetType = row.to_savings_id ? 'savings' : row.to_account_id ? 'account' : null;
+      const cardPayment = row.type === 'transfer' && row.card_id && !row.to_account_id && !row.to_savings_id;
+      const toAssetType = row.to_savings_id ? 'savings' : row.to_account_id ? 'account' : cardPayment ? 'card' : null;
       return {
         id: row.id,
         date: row.occurred_on,
         type: row.type,
         amount: num(row.amount),
         paymentMethod: row.payment_method,
-        cardId: row.card_id,
+        cardId: cardPayment ? null : row.card_id,
         accountId: row.account_id,
         toAssetType,
-        toAssetId: row.to_savings_id || row.to_account_id,
+        toAssetId: row.to_savings_id || row.to_account_id || (cardPayment ? row.card_id : null),
         categoryId: row.category_id,
         expenseClass: row.expense_class,
         memo: row.memo || '',
@@ -193,7 +194,7 @@ const tables = {
         type: item.type,
         amount: item.amount,
         payment_method: item.paymentMethod,
-        card_id: item.cardId || null,
+        card_id: item.toAssetType === 'card' ? item.toAssetId : (item.cardId || null),
         account_id: item.accountId || null,
         to_account_id: item.toAssetType === 'account' ? item.toAssetId : null,
         to_savings_id: item.toAssetType === 'savings' ? item.toAssetId : null,
